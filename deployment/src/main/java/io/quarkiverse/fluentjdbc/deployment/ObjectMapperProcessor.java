@@ -54,16 +54,18 @@ public class ObjectMapperProcessor {
     }
 
     @BuildStep
-    void generateAndRegisterMappers(ApplicationIndexBuildItem applicationIndex, CombinedIndexBuildItem combinedIndex,
+    void generateAndRegisterMappers(ApplicationIndexBuildItem applicationIndex,
+            CombinedIndexBuildItem combinedIndex,
             BuildProducer<GeneratedClassBuildItem> generatedClasses,
             BuildProducer<GeneratedResourceBuildItem> generatedResources,
             BuildProducer<GeneratedServiceProviderBuildItem> generatedServiceProviders,
             BuildProducer<ConstantBootstrapBuildItem> constantBootstraps,
-            BuildProducer<BytecodeTransformerBuildItem> transformers, ServiceRegistrar services) {
+            BuildProducer<BytecodeTransformerBuildItem> transformers,
+            ServiceRegistrar services) {
+
         var classLoader = Thread.currentThread().getContextClassLoader();
-        var generator = new ObjectMapperGenerator(
-                Gizmo.create(new GeneratedClassGizmo2Adaptor(generatedClasses, generatedResources, generatedServiceProviders,
-                        constantBootstraps, true)));
+        var generator = new ObjectMapperGenerator(Gizmo.create(new GeneratedClassGizmo2Adaptor(generatedClasses,
+                generatedResources, generatedServiceProviders, constantBootstraps, true)));
         var index = combinedIndex.getIndex();
         var accessByClass = new LinkedHashMap<String, Access>();
 

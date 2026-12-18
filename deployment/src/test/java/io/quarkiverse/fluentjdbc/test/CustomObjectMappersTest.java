@@ -2,6 +2,7 @@ package io.quarkiverse.fluentjdbc.test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import java.util.Map;
 import java.util.UUID;
 
 import jakarta.enterprise.context.ApplicationScoped;
@@ -51,7 +52,7 @@ class CustomObjectMappersTest {
         @Singleton
         ObjectMappers objectMappers() {
             return ObjectMappers.builder()
-                    .extractors(java.util.Map.of(UUID.class,
+                    .extractors(Map.of(UUID.class,
                             (ObjectMapperRsExtractor<UUID>) (rs, i) -> rs.getObject(i, UUID.class)))
                     .build();
         }

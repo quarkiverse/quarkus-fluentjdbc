@@ -28,7 +28,8 @@ public class JsonObjectMapper implements Mapper<JsonObject> {
     }
 
     static String columnName(String label, int index) {
-        return label == null || label.isBlank() || UNNAMED_COLUMN.matcher(label).matches() ? "column_%d".formatted(index)
+        return label == null || label.isBlank() || UNNAMED_COLUMN.matcher(label).matches()
+                ? "column_%d".formatted(index)
                 : label;
     }
 }
