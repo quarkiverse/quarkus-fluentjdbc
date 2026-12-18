@@ -1,6 +1,5 @@
 package com.acme.fluentjdbc.controller;
 
-import static com.acme.fluentjdbc.App.Mappers.fruitMapper;
 import static com.acme.fluentjdbc.controller.dto.SearchCriteria.Operator.EQ;
 import static jakarta.ws.rs.core.HttpHeaders.CONTENT_DISPOSITION;
 
@@ -33,6 +32,7 @@ import jakarta.ws.rs.core.UriInfo;
 import org.codejargon.fluentjdbc.api.FluentJdbc;
 import org.codejargon.fluentjdbc.api.mapper.Mappers;
 import org.codejargon.fluentjdbc.api.query.UpdateResult;
+import org.codejargon.fluentjdbc.api.mapper.ObjectMappers;
 import org.jboss.resteasy.reactive.RestPath;
 import org.jboss.resteasy.reactive.RestQuery;
 import org.jboss.resteasy.reactive.RestResponse;
@@ -61,18 +61,22 @@ public class FruitResource {
     FluentJdbc jdbc;
 
     @Inject
+    ObjectMappers objectMappers;
+
+    @Inject
     JsonObjectMapper jsonObjectMapper;
 
     @POST
     public RestResponse<Void> save(@Valid FruitPOST fruit, @Context UriInfo uriInfo) {
-        var id = this.jdbc.query()
-                .update(App.Queries.INSERT_FRUIT)
-                .params(UUID.randomUUID(), fruit.name(), fruit.type(), fruit.calories(), fruit.carbohydrates(), fruit.fiber(),
-                        fruit.sugars(), fruit.fat(), fruit.protein())
-                .runFetchGenKeys(Mappers.singleLong())
-                .firstKey();
+        var id = UUID.randomUUID();
 
-        return RestResponse.created(uriInfo.getAbsolutePathBuilder().path(id.get().toString()).build());
+        this.jdbc.query()
+                .update(App.Queries.INSERT_FRUIT)
+                .params(id, fruit.name(), fruit.type(), fruit.calories(), fruit.carbohydrates(),
+                        fruit.fiber(), fruit.sugars(), fruit.fat(), fruit.protein())
+                .run();
+
+        return RestResponse.created(uriInfo.getAbsolutePathBuilder().path(id.toString()).build());
     }
 
     @POST
@@ -116,26 +120,28 @@ public class FruitResource {
         // dynamic search with operators, e.g. : where calories < 200 and fiber > 50 etc.
         var queryResult = new DynamicQuery()
                 .selectClauses(
-                        "lower(name) = lower(:name)",
+                        "lower(name) like concat('%', lower(:name), '%')",
                         "lower(type) = lower(:type)",
-                        "calories %s :cal".formatted(criteria.calOp().orElse(EQ).value),
-                        "carbohydrates %s :carb".formatted(criteria.carbOp().orElse(EQ).value),
-                        "fiber %s :fib".formatted(criteria.fibOp().orElse(EQ).value),
-                        "sugars %s :sug".formatted(criteria.sugOp().orElse(EQ).value),
+                        "calories %s :calories".formatted(criteria.calOp().orElse(EQ).value),
+                        "carbohydrates %s :carbohydrates".formatted(criteria.carbOp().orElse(EQ).value),
+                        "fiber %s :fiber".formatted(criteria.fibOp().orElse(EQ).value),
+                        "sugars %s :sugars".formatted(criteria.sugOp().orElse(EQ).value),
                         "fat %s :fat".formatted(criteria.fatOp().orElse(EQ).value),
-                        "protein %s :prot".formatted(criteria.protOp().orElse(EQ).value))
+                        "protein %s :protein".formatted(criteria.protOp().orElse(EQ).value)
+                )
                 .paramsFromDto(criteria, name -> !name.contains("Op"))
+                .withWhere()
                 .build();
 
         return this.jdbc.query()
                 .select("select * from fruit %s order by id".formatted(queryResult.query()))
                 .params(queryResult.parameters())
-                .listResult(fruitMapper);
+                .listResult(this.objectMappers.forClass(Fruit.class));
     }
 
     @PUT
     @Path("/{id}")
-    public RestResponse<Void> update(@RestPath @Min(1) Long id, @Valid FruitPUT fruit) {
+    public RestResponse<Void> update(@RestPath UUID id, @Valid FruitPUT fruit) {
         // will create a dynamic query by checking the provided params: set name = ?, type = ?, ... where id = ?
         var queryResult = new DynamicQuery()
                 .updateClauses("name", "type", "calories", "carbohydrates", "fiber", "sugars", "fat", "protein")
@@ -160,10 +166,10 @@ public class FruitResource {
     public List<Fruit> findAll(@RestQuery @DefaultValue("0") @Min(0) int start,
             @RestQuery @Min(1) @Max(100) @DefaultValue("50") long size) {
         return this.jdbc.query()
-                .select("select %s from fruit where id > ? order by id".formatted(fruitMapper.columnNames()))
+                .select("select * from fruit order by id offset ?")
                 .params(start)
                 .maxRows(size)
-                .listResult(fruitMapper);
+                .listResult(this.objectMappers.forClass(Fruit.class));
     }
 
     // with jsonb

@@ -9,7 +9,7 @@ import static com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL;
 
 @JsonInclude(NON_NULL)
 public record Fruit(
-        UUID extId,
+        UUID id,
         String name,
         String type,
         BigDecimal calories,
