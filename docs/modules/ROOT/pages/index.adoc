@@ -7,7 +7,6 @@ This extension integrates FluentJdbc with Quarkus by making use of Agroal as the
 Furthermore, it adds the following enhancements to it:
 
 - a reflection free `ObjectMappers` (`forClass`) which maps query results into Java Records and regular classes,
-- a `RecordMapper` class for mapping query results into Java Records,
 - a `JsonObjectMapper` which can be used to map queries into the `JsonObject` for retrieving unstructured data.
 - a `DynamicQuery` class for writing conditional queries.
 

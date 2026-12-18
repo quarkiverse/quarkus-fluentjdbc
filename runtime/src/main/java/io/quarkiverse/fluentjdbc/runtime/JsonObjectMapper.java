@@ -1,14 +1,12 @@
 package io.quarkiverse.fluentjdbc.runtime;
 
+import io.vertx.core.json.JsonObject;
+import jakarta.inject.Singleton;
+import org.codejargon.fluentjdbc.api.query.Mapper;
+
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.regex.Pattern;
-
-import jakarta.inject.Singleton;
-
-import org.codejargon.fluentjdbc.api.query.Mapper;
-
-import io.vertx.core.json.JsonObject;
 
 @Singleton
 public class JsonObjectMapper implements Mapper<JsonObject> {
@@ -28,7 +26,8 @@ public class JsonObjectMapper implements Mapper<JsonObject> {
     }
 
     static String columnName(String label, int index) {
-        return label == null || label.isBlank() || UNNAMED_COLUMN.matcher(label).matches() ? "column_%d".formatted(index)
+        return label == null || label.isBlank() || UNNAMED_COLUMN.matcher(label).matches()
+                ? "column_%d".formatted(index)
                 : label;
     }
 }
