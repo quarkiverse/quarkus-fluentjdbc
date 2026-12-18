@@ -2,31 +2,33 @@ package io.quarkiverse.fluentjdbc.runtime;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.regex.Pattern;
 
 import jakarta.inject.Singleton;
 
 import org.codejargon.fluentjdbc.api.query.Mapper;
 
-import io.quarkus.runtime.annotations.RegisterForReflection;
 import io.vertx.core.json.JsonObject;
 
 @Singleton
-@RegisterForReflection
 public class JsonObjectMapper implements Mapper<JsonObject> {
+
+    static final Pattern UNNAMED_COLUMN = Pattern.compile("\\d+|\\?column\\?");
 
     @Override
     public JsonObject map(ResultSet rs) throws SQLException {
-        var result = new JsonObject();
         var metadata = rs.getMetaData();
         var columnCount = metadata.getColumnCount();
+        var result = new JsonObject();
 
         for (int i = 1; i <= columnCount; i++) {
-            var columnName = metadata.getColumnLabel(i);
-            if (columnName == null || columnName.isBlank() || columnName.matches("\\d+|\\?column\\?")) {
-                columnName = "column_%d".formatted(i);
-            }
-            result.put(columnName, rs.getObject(i));
+            result.put(columnName(metadata.getColumnLabel(i), i), rs.getObject(i));
         }
         return result;
+    }
+
+    static String columnName(String label, int index) {
+        return label == null || label.isBlank() || UNNAMED_COLUMN.matcher(label).matches() ? "column_%d".formatted(index)
+                : label;
     }
 }

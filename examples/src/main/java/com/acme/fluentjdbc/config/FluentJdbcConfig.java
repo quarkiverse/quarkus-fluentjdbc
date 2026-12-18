@@ -4,7 +4,6 @@ import io.quarkus.arc.Unremovable;
 import io.quarkus.logging.Log;
 import jakarta.inject.Singleton;
 import jakarta.ws.rs.Produces;
-import org.codejargon.fluentjdbc.api.mapper.ObjectMappers;
 import org.codejargon.fluentjdbc.api.query.SqlErrorHandler;
 import org.codejargon.fluentjdbc.api.query.listen.AfterQueryListener;
 
@@ -33,17 +32,11 @@ public class FluentJdbcConfig {
     AfterQueryListener queryListener() {
         return execution -> {
             if (execution.success()) {
-                Log.debugf("Query took %s ms to execute: %s",
-                        execution.executionTimeMs(),
-                        execution.sql()
+                Log.debugf("[%s] - %d ms",
+                        execution.sql(),
+                        execution.executionTimeMs()
                 );
             }
         };
-    }
-
-    @Produces
-    @Singleton
-    ObjectMappers objectMappers() {
-        return ObjectMappers.builder().build();
     }
 }

@@ -39,6 +39,26 @@ public interface FluentJdbcConfig {
     @WithDefault("20")
     Integer fetchSize();
 
+    /**
+     * The settings of the default {@code ObjectMappers}.
+     *
+     * @return the object mappers settings
+     */
+    ObjectMappersConfig objectMappers();
+
+    interface ObjectMappersConfig {
+
+        /**
+         * The characters that are ignored when the names of the result set columns are matched with the names of the fields
+         * (or record components). The names are also compared case insensitive, so by default {@code email_address}
+         * matches the field {@code emailAddress}.
+         *
+         * @return the characters that are ignored when matching names
+         */
+        @WithDefault("_")
+        String ignoredCharacters();
+    }
+
     default boolean isNotEmpty() {
         return batchSize() != null || fetchSize() != null || transactionIsolation() != null;
     }
