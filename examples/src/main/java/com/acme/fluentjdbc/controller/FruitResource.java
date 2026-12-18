@@ -1,21 +1,22 @@
 package com.acme.fluentjdbc.controller;
 
-import static com.acme.fluentjdbc.controller.dto.SearchCriteria.Operator.EQ;
-import static jakarta.ws.rs.core.HttpHeaders.CONTENT_DISPOSITION;
-
-import java.io.IOException;
-import java.time.LocalDateTime;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
-import java.util.UUID;
-import java.util.stream.Stream;
-
+import com.acme.fluentjdbc.App;
+import com.acme.fluentjdbc.controller.dto.AddFruitPOST;
+import com.acme.fluentjdbc.controller.dto.Farmer;
+import com.acme.fluentjdbc.controller.dto.FarmerPOST;
+import com.acme.fluentjdbc.controller.dto.Fruit;
+import com.acme.fluentjdbc.controller.dto.FruitPOST;
+import com.acme.fluentjdbc.controller.dto.FruitPUT;
+import com.acme.fluentjdbc.controller.dto.SearchCriteria;
+import io.quarkiverse.fluentjdbc.runtime.DynamicQuery;
+import io.quarkiverse.fluentjdbc.runtime.JsonObjectMapper;
+import io.quarkus.logging.Log;
+import io.vertx.core.json.JsonArray;
+import io.vertx.core.json.JsonObject;
 import jakarta.inject.Inject;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
-import jakarta.validation.constraints.Size;
 import jakarta.ws.rs.BeanParam;
 import jakarta.ws.rs.DefaultValue;
 import jakarta.ws.rs.GET;
@@ -28,10 +29,8 @@ import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.StreamingOutput;
 import jakarta.ws.rs.core.UriInfo;
-
 import org.codejargon.fluentjdbc.api.FluentJdbc;
 import org.codejargon.fluentjdbc.api.mapper.Mappers;
-import org.codejargon.fluentjdbc.api.query.UpdateResult;
 import org.codejargon.fluentjdbc.api.mapper.ObjectMappers;
 import org.jboss.resteasy.reactive.RestPath;
 import org.jboss.resteasy.reactive.RestQuery;
@@ -39,20 +38,14 @@ import org.jboss.resteasy.reactive.RestResponse;
 import org.postgresql.copy.CopyManager;
 import org.postgresql.jdbc.PgConnection;
 
-import com.acme.fluentjdbc.App;
-import com.acme.fluentjdbc.controller.dto.AddFruitPOST;
-import com.acme.fluentjdbc.controller.dto.Farmer;
-import com.acme.fluentjdbc.controller.dto.FarmerPOST;
-import com.acme.fluentjdbc.controller.dto.Fruit;
-import com.acme.fluentjdbc.controller.dto.FruitPOST;
-import com.acme.fluentjdbc.controller.dto.FruitPUT;
-import com.acme.fluentjdbc.controller.dto.SearchCriteria;
+import java.io.IOException;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 
-import io.quarkiverse.fluentjdbc.runtime.DynamicQuery;
-import io.quarkiverse.fluentjdbc.runtime.JsonObjectMapper;
-import io.quarkus.logging.Log;
-import io.vertx.core.json.JsonArray;
-import io.vertx.core.json.JsonObject;
+import static jakarta.ws.rs.core.HttpHeaders.CONTENT_DISPOSITION;
+
 
 @Path("/fruits")
 public class FruitResource {
@@ -79,41 +72,6 @@ public class FruitResource {
         return RestResponse.created(uriInfo.getAbsolutePathBuilder().path(id.toString()).build());
     }
 
-    @POST
-    @Path("/batch")
-    public RestResponse<Void> saveAll(@Valid @Size(min = 1, max = 100) List<FruitPOST> fruits) {
-        Stream<List<?>> params = fruits.stream()
-                .map(fruit -> {
-                    var res = new ArrayList();
-                    res.add(UUID.randomUUID());
-                    res.add(fruit.name());
-                    res.add(fruit.type());
-                    res.add(fruit.calories());
-                    res.add(fruit.carbohydrates());
-                    res.add(fruit.fiber());
-                    res.add(fruit.sugars());
-                    res.add(fruit.fat());
-                    res.add(fruit.protein());
-                    return res;
-
-                    // or shorthand:
-                    //                    var result = new LinkedHashMap<String, Object>();
-                    //                    result.put("extId", UUID.randomUUID());
-                    //                    result.putAll(JsonObject.mapFrom(fruit).getMap());
-                    //                    return new ArrayList<>(result.values());
-                });
-
-        var count = this.jdbc.query()
-                .batch(App.Queries.INSERT_FRUIT)
-                .params(params)
-                .batchSize(100)
-                .runFetchGenKeys(Mappers.singleLong())
-                .stream().mapToLong(UpdateResult::affectedRows).sum();
-
-        Log.infof("%d fruits created", count);
-        return RestResponse.ok();
-    }
-
     @GET
     @Path("/search")
     public List<Fruit> search(@BeanParam @Valid SearchCriteria criteria) {
@@ -122,12 +80,12 @@ public class FruitResource {
                 .selectClauses(
                         "lower(name) like concat('%', lower(:name), '%')",
                         "lower(type) = lower(:type)",
-                        "calories %s :calories".formatted(criteria.calOp().orElse(EQ).value),
-                        "carbohydrates %s :carbohydrates".formatted(criteria.carbOp().orElse(EQ).value),
-                        "fiber %s :fiber".formatted(criteria.fibOp().orElse(EQ).value),
-                        "sugars %s :sugars".formatted(criteria.sugOp().orElse(EQ).value),
-                        "fat %s :fat".formatted(criteria.fatOp().orElse(EQ).value),
-                        "protein %s :protein".formatted(criteria.protOp().orElse(EQ).value)
+                        "calories %s :calories".formatted(criteria.calOp().get().value),
+                        "carbohydrates %s :carbohydrates".formatted(criteria.carbOp().get().value),
+                        "fiber %s :fiber".formatted(criteria.fibOp().get().value),
+                        "sugars %s :sugars".formatted(criteria.sugOp().get().value),
+                        "fat %s :fat".formatted(criteria.fatOp().get().value),
+                        "protein %s :protein".formatted(criteria.protOp().get().value)
                 )
                 .paramsFromDto(criteria, name -> !name.contains("Op"))
                 .withWhere()
@@ -163,8 +121,7 @@ public class FruitResource {
     }
 
     @GET
-    public List<Fruit> findAll(@RestQuery @DefaultValue("0") @Min(0) int start,
-            @RestQuery @Min(1) @Max(100) @DefaultValue("50") long size) {
+    public List<Fruit> findAll(@RestQuery @DefaultValue("0") @Min(0) int start, @RestQuery @Min(1) @Max(100) @DefaultValue("50") long size) {
         return this.jdbc.query()
                 .select("select * from fruit order by id offset ?")
                 .params(start)
