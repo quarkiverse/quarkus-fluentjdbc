@@ -1,10 +1,15 @@
 package io.quarkiverse.fluentjdbc.test;
 
-import io.quarkus.test.QuarkusExtensionTest;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import java.util.Map;
+import java.util.UUID;
+
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.inject.Produces;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
+
 import org.codejargon.fluentjdbc.api.FluentJdbc;
 import org.codejargon.fluentjdbc.api.mapper.ObjectMapperRsExtractor;
 import org.codejargon.fluentjdbc.api.mapper.ObjectMappers;
@@ -13,10 +18,7 @@ import org.jboss.shrinkwrap.api.spec.JavaArchive;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 
-import java.util.Map;
-import java.util.UUID;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
+import io.quarkus.test.QuarkusExtensionTest;
 
 class CustomObjectMappersTest {
 

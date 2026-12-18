@@ -1,5 +1,20 @@
 package io.quarkiverse.fluentjdbc.deployment;
 
+import static java.lang.constant.ConstantDescs.BSM_INVOKE;
+import static java.lang.constant.ConstantDescs.DEFAULT_NAME;
+
+import java.lang.constant.ClassDesc;
+import java.lang.constant.DynamicConstantDesc;
+import java.lang.constant.MethodHandleDesc;
+import java.lang.reflect.Modifier;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+
+import org.jboss.jandex.ClassInfo;
+import org.jboss.jandex.DotName;
+import org.jboss.jandex.IndexView;
+
 import io.quarkiverse.fluentjdbc.runtime.GeneratedMapper;
 import io.quarkiverse.fluentjdbc.runtime.MapperRecorder;
 import io.quarkus.arc.ArcContainer;
@@ -16,20 +31,6 @@ import io.quarkus.deployment.builditem.GeneratedResourceBuildItem;
 import io.quarkus.deployment.builditem.GeneratedServiceProviderBuildItem;
 import io.quarkus.deployment.builditem.nativeimage.ConstantBootstrapBuildItem;
 import io.quarkus.gizmo2.Gizmo;
-import org.jboss.jandex.ClassInfo;
-import org.jboss.jandex.DotName;
-import org.jboss.jandex.IndexView;
-
-import java.lang.constant.ClassDesc;
-import java.lang.constant.DynamicConstantDesc;
-import java.lang.constant.MethodHandleDesc;
-import java.lang.reflect.Modifier;
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
-import java.util.List;
-
-import static java.lang.constant.ConstantDescs.BSM_INVOKE;
-import static java.lang.constant.ConstantDescs.DEFAULT_NAME;
 
 /**
  * Generates a mapper for every class that is used in an {@code objectMappers.forClass(X.class)} in the application, and
@@ -47,22 +48,24 @@ public class ObjectMapperProcessor {
     private record Access(boolean samePackageAsMapper, boolean openConstructor) {
 
         Access merge(Access other) {
-            return new Access(this.samePackageAsMapper && other.samePackageAsMapper, this.openConstructor || other.openConstructor);
+            return new Access(this.samePackageAsMapper && other.samePackageAsMapper,
+                    this.openConstructor || other.openConstructor);
         }
     }
 
     @BuildStep
     void generateAndRegisterMappers(ApplicationIndexBuildItem applicationIndex,
-                                    CombinedIndexBuildItem combinedIndex,
-                                    BuildProducer<GeneratedClassBuildItem> generatedClasses,
-                                    BuildProducer<GeneratedResourceBuildItem> generatedResources,
-                                    BuildProducer<GeneratedServiceProviderBuildItem> generatedServiceProviders,
-                                    BuildProducer<ConstantBootstrapBuildItem> constantBootstraps,
-                                    BuildProducer<BytecodeTransformerBuildItem> transformers,
-                                    ServiceRegistrar services) {
+            CombinedIndexBuildItem combinedIndex,
+            BuildProducer<GeneratedClassBuildItem> generatedClasses,
+            BuildProducer<GeneratedResourceBuildItem> generatedResources,
+            BuildProducer<GeneratedServiceProviderBuildItem> generatedServiceProviders,
+            BuildProducer<ConstantBootstrapBuildItem> constantBootstraps,
+            BuildProducer<BytecodeTransformerBuildItem> transformers,
+            ServiceRegistrar services) {
 
         var classLoader = Thread.currentThread().getContextClassLoader();
-        var generator = new ObjectMapperGenerator(Gizmo.create(new GeneratedClassGizmo2Adaptor(generatedClasses, generatedResources, generatedServiceProviders, constantBootstraps, true)));
+        var generator = new ObjectMapperGenerator(Gizmo.create(new GeneratedClassGizmo2Adaptor(generatedClasses,
+                generatedResources, generatedServiceProviders, constantBootstraps, true)));
         var index = combinedIndex.getIndex();
         var accessByClass = new LinkedHashMap<String, Access>();
 
@@ -101,11 +104,13 @@ public class ObjectMapperProcessor {
     private static ClassInfo mappedClass(String className, IndexView index) {
         var mapped = index.getClassByName(DotName.createSimple(className));
         if (mapped == null) {
-            throw error(className, "the class is not in the Quarkus index (add it to the application, or to a dependency with a Jandex index)");
+            throw error(className,
+                    "the class is not in the Quarkus index (add it to the application, or to a dependency with a Jandex index)");
         }
         if (mapped.isRecord()) {
             if (isPrivate(mapped, index) || Modifier.isPrivate(mapped.canonicalRecordConstructor().flags())) {
-                throw error(className, "a private record, enclosing class or canonical constructor cannot be accessed by the generated mapper");
+                throw error(className,
+                        "a private record, enclosing class or canonical constructor cannot be accessed by the generated mapper");
             }
             return mapped;
         }
@@ -113,7 +118,8 @@ public class ObjectMapperProcessor {
             throw error(className, "it cannot be instantiated, because it is an interface, enum or abstract class");
         }
         if (mapped.constructors().stream().noneMatch(constructor -> constructor.parametersCount() == 0)) {
-            throw error(className, "it is not a record and has no no-arg constructor (an inner class always needs its enclosing instance)");
+            throw error(className,
+                    "it is not a record and has no no-arg constructor (an inner class always needs its enclosing instance)");
         }
         return mapped;
     }

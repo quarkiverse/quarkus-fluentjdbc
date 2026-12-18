@@ -10,3 +10,17 @@ Don't use `RecordMapper` anymore. Use `@Inject ObjectMappers` instead, this one 
 See also the examples folder for usage.
 
 The documentation is in the [docs](./docs/modules/ROOT/pages/index.adoc) folder.
+
+## Formatting
+
+Before committing, format Java sources and sort imports across all modules from the project root:
+
+```shell
+mvn process-sources
+```
+
+Commit the resulting changes. To check formatting and imports without modifying files, as CI does, run:
+
+```shell
+mvn process-sources -Dno-format
+```
