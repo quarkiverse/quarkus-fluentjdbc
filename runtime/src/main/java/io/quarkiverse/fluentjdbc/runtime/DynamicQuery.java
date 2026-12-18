@@ -8,13 +8,10 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
-import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 import io.quarkus.runtime.annotations.RegisterForReflection;
 import io.vertx.core.json.JsonObject;
@@ -38,9 +35,9 @@ import io.vertx.core.json.JsonObject;
 public class DynamicQuery {
 
     /**
-     * Matches a named JPQL/HQL parameter such as {@code :name} or {@code :age}.
+     * Matches a named parameter such as {@code :name} or {@code :age}, but not a PostgreSQL cast like {@code ::date}.
      */
-    private static final Pattern NAMED_PARAM = Pattern.compile(":(\\w+)");
+    private static final Pattern NAMED_PARAM = Pattern.compile("(?<!:):(\\w+)");
 
     protected final List<Object> parameters = new ArrayList<>();
 
@@ -78,15 +75,17 @@ public class DynamicQuery {
      */
     public DynamicQuery paramsFromDto(Object dto, Predicate<String> nameFilter, Object... otherParams) {
         this.parameters.clear();
-        var clauseFields = extractFieldNamesFromClauses();
-        var dtoParams = JsonObject.mapFrom(dto).stream()
-                // Only include DTO fields that are referenced in a clause; exclude fields not in any clause
-                .filter(entry -> clauseFields.isEmpty() || clauseFields.contains(entry.getKey()))
-                // Filtered-out fields become null so their clause is excluded by validateParams
-                .map(entry -> nameFilter.test(entry.getKey()) ? entry.getValue() : null)
-                .toList();
+        var dtoFields = JsonObject.mapFrom(dto);
+        var names = extractFieldNamesFromClauses();
+        // Parameters bind by position, so values follow the placeholder order of the clauses, not the DTO field order.
+        // Without usable clause names, fall back to the DTO field order.
+        var orderedNames = names.isEmpty() ? new ArrayList<>(dtoFields.fieldNames())
+                : names.stream().filter(dtoFields::containsKey).toList();
 
-        this.parameters.addAll(dtoParams);
+        for (var name : orderedNames) {
+            // Filtered-out fields become null so their clause is excluded by validateParams
+            this.parameters.add(nameFilter.test(name) ? dtoFields.getValue(name) : null);
+        }
         Collections.addAll(this.parameters, otherParams);
         return this;
     }
@@ -210,26 +209,25 @@ public class DynamicQuery {
     }
 
     /**
-     * Extracts all field names referenced in the current clauses.
+     * Extracts the field names referenced in the current clauses, in placeholder order.
      * Named parameters (":fieldName") and bare field names ("fieldName") are both collected.
      */
-    private Set<String> extractFieldNamesFromClauses() {
-        if (this.clauses == null || this.clauses.length == 0) {
-            return Set.of();
+    private List<String> extractFieldNamesFromClauses() {
+        var names = new ArrayList<String>();
+        if (this.clauses == null) {
+            return names;
         }
-        return Arrays.stream(this.clauses)
-                .flatMap(clause -> {
-                    if (isFieldNameOnly(clause)) {
-                        return Stream.of(clause);
-                    }
-                    var matcher = NAMED_PARAM.matcher(clause);
-                    var names = new ArrayList<String>();
-                    while (matcher.find()) {
-                        names.add(matcher.group(1));
-                    }
-                    return names.stream();
-                })
-                .collect(Collectors.toSet());
+        for (var clause : this.clauses) {
+            if (isFieldNameOnly(clause)) {
+                names.add(clause);
+                continue;
+            }
+            var matcher = NAMED_PARAM.matcher(clause);
+            while (matcher.find()) {
+                names.add(matcher.group(1));
+            }
+        }
+        return names;
     }
 
     /**
