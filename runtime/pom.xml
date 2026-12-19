@@ -22,10 +22,6 @@
             <artifactId>quarkus-agroal</artifactId>
         </dependency>
         <dependency>
-            <groupId>tools.jackson.core</groupId>
-            <artifactId>jackson-databind</artifactId>
-        </dependency>
-        <dependency>
             <groupId>org.codejargon</groupId>
             <artifactId>fluentjdbc</artifactId>
             <version>1.8.6</version>
