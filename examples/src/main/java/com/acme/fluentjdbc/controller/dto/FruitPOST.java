@@ -19,14 +19,14 @@ public record FruitPOST(
         BigDecimal fat,
         BigDecimal protein
 ) {
-    public FruitPOST(String name, String type, BigDecimal calories, BigDecimal carbohydrates, BigDecimal fiber, BigDecimal sugars, BigDecimal fat, BigDecimal protein) {
-        this.name = name.toLowerCase(Locale.ROOT);
-        this.type = type.toLowerCase(Locale.ROOT);
-        this.calories = Objects.requireNonNullElse(calories, ZERO);
-        this.carbohydrates = Objects.requireNonNullElse(carbohydrates, ZERO);
-        this.fiber = Objects.requireNonNullElse(fiber, ZERO);
-        this.sugars = Objects.requireNonNullElse(sugars, ZERO);
-        this.fat = Objects.requireNonNullElse(fat, ZERO);
-        this.protein = Objects.requireNonNullElse(protein, ZERO);
+    public FruitPOST {
+        name = name.toLowerCase(Locale.ROOT);
+        type = type.toLowerCase(Locale.ROOT);
+        calories = Objects.requireNonNullElse(calories, ZERO);
+        carbohydrates = Objects.requireNonNullElse(carbohydrates, ZERO);
+        fiber = Objects.requireNonNullElse(fiber, ZERO);
+        sugars = Objects.requireNonNullElse(sugars, ZERO);
+        fat = Objects.requireNonNullElse(fat, ZERO);
+        protein = Objects.requireNonNullElse(protein, ZERO);
     }
 }

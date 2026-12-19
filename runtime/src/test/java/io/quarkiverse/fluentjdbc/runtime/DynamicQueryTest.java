@@ -385,6 +385,18 @@ class DynamicQueryTest {
 
             assertThat(result.query()).isEqualTo(" where (name = ?1) and (age > ?2) and (city = ?3)");
         }
+
+        @Test
+        void postgresCast_isNotTreatedAsParameter() {
+            var result = new DynamicQuery()
+                    .selectClauses("created_at::date = :day")
+                    .params("2024-01-01")
+                    .withWhere()
+                    .build();
+
+            assertThat(result.query()).isEqualTo(" where (created_at::date = ?)");
+            assertThat(result.parameters()).containsExactly("2024-01-01");
+        }
     }
 
     // -------------------------------------------------------------------------
@@ -393,6 +405,20 @@ class DynamicQueryTest {
 
     @Nested
     class ParamsFromDto {
+
+        @Test
+        void clauseOrderDiffersFromDtoOrder_valuesFollowClauseOrder() {
+            var dto = new SearchParams("Alice", 18, "Berlin");
+
+            var result = new DynamicQuery()
+                    .selectClauses("city = :city", "name = :name", "age = :age")
+                    .paramsFromDto(dto)
+                    .withWhere()
+                    .build();
+
+            assertThat(result.query()).isEqualTo(" where (city = ?) and (name = ?) and (age = ?)");
+            assertThat(result.parameters()).containsExactly("Berlin", "Alice", 18);
+        }
 
         @Test
         void allFieldsPresent_includesAllClauses() {
