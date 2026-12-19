@@ -96,7 +96,7 @@ public record Fruit(
 
 No annotation or registration is needed. At build time the extension scans the application classes for `objectMappers.forClass(Fruit.class)`,
 generates the code that creates the object and reads the columns, and replaces `ObjectMappers.forClass` so it uses that code.
-For records the canonical constructor is called; for regular classes the no-arg constructor is called and the fields (also private, final and inherited ones)
+For records the canonical constructor is called; for regular classes the no-arg constructor is called and the fields (also private and inherited ones)
 are set directly. Columns without a matching field are ignored, fields and components without a matching column keep their default value
 (`null`, `0`, `false` or `Optional.empty()`). This has the following consequences:
 
@@ -104,7 +104,8 @@ are set directly. Columns without a matching field are ignored, fields and compo
 - Only the application's own classes are scanned. Call `forClass` in the application, not in a library.
 - Records must be accessible from their own package: private records, private enclosing classes and private canonical constructors fail the build.
 - Regular classes need a no-arg constructor (it may be private); abstract classes, interfaces, enums and inner (non-static) classes are not supported.
-  A superclass must be part of the application as well; a private or final member is opened for the generated mapper by a build time bytecode transformation.
+  A superclass must be part of the application as well; private members are opened for the generated mapper by a build time bytecode transformation.
+  Classes with final instance fields cannot be mapped: use a record or mutable fields instead.
 - Besides the types that FluentJdbc has an extractor for (primitives and their wrappers, `String`, `BigDecimal`, `java.util.Date`, `java.time` types,
   `byte[]`, ...), other types (for instance `UUID`, enums, `OffsetDateTime`) are read with `ResultSet.getObject(...)` and cast to the type. If that doesn't
   fit, register an extractor in your own `ObjectMappers` (see below).
@@ -132,40 +133,49 @@ ObjectMappers objectMappers() {
 }
 ----
 
-=== Dynamic Queries
+=== Dynamic Repository Search
 
-If you need to create dynamic queries where certain parameters can be empty, then you can use `DynamicQuery` as follows:
+Pass application-authored clauses and a criteria DTO to the repository. Clauses whose criteria fields are `null` are omitted;
+the remaining clauses are joined with `AND` by default:
 
 [source,java,subs=attributes+]
 ----
 @GET
 @Path("/search")
 public List<Fruit> search(@BeanParam @Valid SearchCriteria criteria) {
-       var queryResult = new DynamicQuery()
-                .selectClauses(
-                        "lower(name) = lower(:name)", <1>
-                        "lower(type) = lower(:type)",
-                        "calories", <2>
-                        "carbohydrates" <2>
-                )
-                .paramsFromDto(criteria) <3>
-                .build();
-
-        return this.jdbc.query()
-                .select("select * from fruit where %s order by id".formatted(queryResult.query()))
-                .params(queryResult.parameters())
-                .listResult(this.objectMappers.forClass(Fruit.class));
+    return fruits.search(
+            List.of(
+                    "lower(name) = lower(:name)", <1>
+                    "lower(type) = lower(:type)",
+                    "calories", <2>
+                    "carbohydrates"),
+            criteria, <3>
+            Sort.by("id")); <4>
 }
 ----
 
 <1> clause with a named parameter,
-<2> calories and carbohydrates is a shorthand for `calories = :calories`, `carbohydrates = :carbohydrates` respectively.
-<3> the parameters from the DTO will be read and only the non-null values will be returned
+<2> a bare SQL column name is shorthand for equality with the same-named criteria field,
+<3> referenced criteria fields are matched by name and only clauses with non-null values are used,
+<4> `fruits` is a `FluentRepository` (see below); it builds the `where` clause and maps the rows.
 
-Note that all clauses are optional.
-They are only evaluated when their corresponding parameters are not null.
+Named parameters must match criteria field names; their order may differ from the DTO field order and the same name can occur
+more than once. Column names must be valid SQL column names; they are not converted from entity property names. The clause strings
+are SQL expressions written in application code, not values supplied by a request. To combine clauses with `OR`, pass
+`QueryOperator.OR`:
 
-You can also use it to create dynamic update statements:
+[source,java]
+----
+fruits.search(List.of("type = :type", "calories < :calories"), criteria, QueryOperator.OR);
+----
+
+`DynamicQuery` can also be passed directly to `fruits.search(query)`, with overloads for sorting, paging and projections.
+Its `paramsFromDto` method matches named parameters to DTO fields by name.
+
+WARNING: Search criteria are optional: a null value removes its entire clause, and all-null criteria can return all rows.
+Enforce tenant and authorization restrictions independently of these optional filters.
+
+For custom FluentJdbc queries, `DynamicQuery` can also build a dynamic update fragment:
 
 [source,java,subs=attributes+]
 ----
@@ -193,8 +203,144 @@ You can also use it to create dynamic update statements:
 ----
 
 <1> these are all again shorthand notations
-<2> this will first evaluate the values from the DTO, then add the `id` to the end.
-So that the parameters returned will start from: name till id.
+<2> non-null DTO values supply the `SET` clauses; the explicit `id` supplies the `WHERE` clause.
+An explicit positional `WHERE` value takes precedence over a same-named DTO field. A null `WHERE` value fails instead of
+silently producing an unbounded update.
+
+`DynamicQuery` is mutable and must not be shared between threads. Its result has an immutable parameter-list snapshot.
+Additional positional values are used for placeholders absent from the DTO; any remaining values are appended to the
+result for use in surrounding SQL. Take care that the final SQL and parameter count match.
+The placeholder scanner recognizes SQL quotes with doubled quote escapes, PostgreSQL escape strings, dollar-quoted strings
+and casts, and SQL comments. It is not a full SQL dialect parser: dialect-specific backslash escaping and PostgreSQL
+question-mark operators are not supported as dynamic clause syntax.
+
+==== Reflection free `paramsFromDto`
+
+`paramsFromDto` reads the DTO without reflection at runtime.
+At build time a reader is generated for each eligible Java Record or regular class passed as DTO argument to
+`paramsFromDto`, `DtoParams.toMap` or the `FluentRepository` methods `insert`, `update` and `search` (all parameters annotated with `@DtoParam`).
+Keep the following in mind:
+
+- The DTO is detected by the static type of the argument. An argument declared as `Object`, a generic type or `null` fails the build:
+pass a record, a class with its concrete type, a `Map` or a `io.vertx.core.json.JsonObject`. A `Map` or `JsonObject` is used as it is (key -> value).
+- With `paramsFromDto` and repository criteria searches, named values are matched by name, independently of field order.
+- Jackson is not used. Annotations such as `@JsonProperty` and `@JsonIgnore` are ignored: the record components and fields are read by their name.
+- `Optional` values are unwrapped and enums are passed as their name.
+
+===== `DtoParams.toMap`
+
+To pass a whole DTO as named parameters, use `DtoParams.toMap(dto)`. It returns a modifiable `Map` (field name -> value)
+that is built with the generated reader (a `Map` or `JsonObject` is copied):
+
+[source,java]
+----
+var params = DtoParams.toMap(fruit);
+params.put("id", UUID.randomUUID());
+jdbc.query()
+    .update("insert into fruit(id,name,type) values(:id,:name,:type)")
+    .namedParams(params)
+    .run();
+----
+
+=== CRUD repository
+
+`FluentRepository<T, ID>` is a base class that provides CRUD, paging and sorting without writing SQL.
+Subclass it directly (one level) and make it a CDI bean; the entity `T` must be a record or have a no-arg constructor.
+Entities are mapped reflection-free, just like `ObjectMappers.forClass`.
+
+[source,java]
+----
+@ApplicationScoped
+public class FruitRepository extends FluentRepository<Fruit, UUID> {
+    public FruitRepository() {
+        super("fruit", "id");
+    }
+}
+----
+
+[source,java]
+----
+repo.insert(fruit);                                   // returns UpdateResult; the id comes from the dto or the database
+repo.insert(id, fruit);                               // you supply the id
+repo.update(id, patch);                               // partial: only non-null fields are written
+repo.findById(id);                                    // Optional<Fruit>
+repo.findById(id, FruitSummary.class);                // Optional<FruitSummary>
+repo.findAll();                                       // List<Fruit>
+repo.findAll(Sort.by("name"));                        // List<Fruit>
+repo.findAll(Sort.by("name"), FruitSummary.class);    // List<FruitSummary>
+repo.findAll(Page.of(0, 20));                         // Slice<Fruit>
+repo.findAll(Sort.by("name"), Page.of(0, 20));        // Slice<Fruit>
+repo.findAll(Sort.by("name"), Page.of(0, 20), FruitSummary.class); // Slice<FruitSummary>
+repo.findAllKeyset(Sort.by("name", "id"), 20);        // first keyset page
+repo.findAllKeyset(Sort.by("name", "id"), 20, FruitSummary.class); // projected keyset page
+repo.findAllKeyset(Sort.by("name", "id"), slice.nextKey(), 20); // next page
+repo.findAllKeysetBefore(Sort.by("name", "id"), slice.previousKey(), 20); // previous page
+repo.search(List.of("type = :type"), criteria);       // List<Fruit>, clauses joined with AND
+repo.search(List.of("name", "type = :type"), criteria, QueryOperator.OR);
+repo.search(List.of("type = :type"), criteria, Sort.by("name"));
+repo.search(List.of("type = :type"), criteria, Sort.by("name"), Page.of(0, 20)); // Slice<Fruit>
+repo.search(List.of("type = :type"), criteria, FruitSummary.class); // List<FruitSummary>
+repo.search(List.of("type = :type"), criteria, Sort.by("name"), FruitSummary.class);
+repo.search(List.of("type = :type"), criteria, Sort.by("name"), Page.of(0, 20), FruitSummary.class);
+repo.count();
+repo.existsById(id);
+repo.deleteById(id);
+----
+
+`search` takes application-authored SQL clauses and a criteria DTO: clauses with a `null` parameter are left out and
+`where` is added when needed. Clauses use named parameters matching DTO fields, or a bare SQL column name matching a DTO
+field for equality. Unrelated DTO fields are ignored and a named parameter can be repeated.
+The default operator is `AND`; use `QueryOperator.OR` to join clauses with `OR`.
+A projection type passed as the last argument, as class
+literal (`FruitSummary.class`), gets its object mapper generated at build time without reflection. Repository queries select
+only columns needed by the projection. Field names are matched to entity column names using the configured mapper name
+converter; other fields are treated as snake-case table column names and must exist in the table. For keyset pages, sort
+columns not present in the projection are also fetched to construct the next cursor.
+The underlying `FluentJdbc` stays reachable through `query()`.
+
+For joins, write the SQL explicitly and select or alias each column to match the desired projection field. For example,
+`select a.name as a, b.name as b, b.id as id ...` maps to a record with `a`, `b` and `id` components through
+`objectMappers.forClass(JoinedSummary.class)`. The configured name converter also applies to these labels.
+
+`Slice<T>` contains `items()`, `hasNext()`, `nextKey()`, `hasPrevious()` and `previousKey()`.
+Pass `nextKey()` to `findAllKeyset` to go forward and `previousKey()` to `findAllKeysetBefore` to go back; items are
+always returned in the requested sort order.
+Keyset paging requires non-null sort columns that are unique together (add the id as last column).
+Offset paging uses SQL `LIMIT`/`OFFSET` for PostgreSQL, MySQL, MariaDB, SQLite and H2, or `OFFSET`/`FETCH` for
+Oracle 12+ and SQL Server 2012+. Other databases and older versions fall back to JDBC row limiting and Java-side
+skipping, with a warning. The dialect is determined from the default datasource's JDBC metadata on first use.
+Large offsets can still require the database to read preceding rows; use keyset paging for large offsets.
+Use a unique sort order, such as `Sort.by("name", "id")`, to avoid unstable pages.
+The library does not cap page sizes:
+applications must validate and limit request-supplied sizes.
+
+Queries that join to-many relations return duplicate parent rows (cartesian product). Use `distinct` to
+keep the first row per id, or per key:
+
+[source,java]
+----
+List<Fruit> unique = repo.distinct(rows);
+List<Row> uniqueByName = repo.distinct(rows, Row::name);
+----
+
+NOTE: Only database-independent SQL is used. There is therefore no `upsert` (use `update` + `insert`) and no
+`RETURNING`; use `insert(dto, mapper)` to fetch generated keys.
+
+Batch inserts are not part of the repository; use the native FluentJdbc `batch` query. Rows are sent in JDBC batches of
+`quarkus.fluentjdbc.batch-size` (default 50), or override per query with `.batchSize(n)`. Wrap it in a FluentJdbc
+transaction to make the whole batch atomic. `DtoParams.toMap` turns a record or class into named parameters (reflection-free,
+via the build-time generated reader), so no column list has to be repeated:
+
+[source,java]
+----
+List<Map<String, ?>> rows = fruits.stream().<Map<String, ?>>map(f -> {
+    var params = DtoParams.toMap(f);
+    params.put("id", UUID.randomUUID());
+    return params;
+}).toList();
+repo.query().transaction().inNoResult(() ->
+        repo.query().batch("insert into fruit(id, name, type) values(:id, :name, :type)").namedParams(rows).run());
+----
 
 For more examples, see links below.
 

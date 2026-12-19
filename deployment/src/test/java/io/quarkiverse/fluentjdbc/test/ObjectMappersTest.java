@@ -1,6 +1,7 @@
 package io.quarkiverse.fluentjdbc.test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -30,6 +31,7 @@ class ObjectMappersTest {
     static final QuarkusExtensionTest unitTest = new QuarkusExtensionTest()
             .setArchiveProducer(() -> ShrinkWrap.create(JavaArchive.class)
                     .addClasses(Fruit.class, Pojo.class, Child.class, Parent.class, OptionalValues.class, PrimitiveValues.class,
+                            ArrayValues.class,
                             Unregistered.class, FruitRepository.class)
                     .addAsResource("application.properties"));
 
@@ -67,7 +69,7 @@ class ObjectMappersTest {
     }
 
     @Test
-    void mapsPojoWithPrivateAndFinalFields() {
+    void mapsPojoWithPrivateFields() {
         var pojo = this.jdbc.query()
                 .select("select 'apple' as name, 'sweet' as fruit_type, 3 as amount")
                 .singleResult(this.objectMappers.forClass(Pojo.class));
@@ -126,6 +128,15 @@ class ObjectMappersTest {
     }
 
     @Test
+    void mapsRecordWithMultidimensionalArrayComponents() {
+        var values = this.jdbc.query().select("select 1 as unrelated")
+                .singleResult(this.objectMappers.forClass(ArrayValues.class));
+        assertNull(values.names());
+        assertNull(values.numbers());
+        assertEquals(Optional.empty(), values.optional());
+    }
+
+    @Test
     void failsClearlyForClassWithoutClassLiteral() {
         Class<Unregistered> dynamicType = Unregistered.class;
         var error = assertThrows(IllegalArgumentException.class, () -> this.objectMappers.forClass(dynamicType));
@@ -173,9 +184,12 @@ class ObjectMappersTest {
     record OptionalValues(Optional<String> name, Optional<Integer> amount) {
     }
 
+    record ArrayValues(String[][] names, int[][][] numbers, Optional<String[][]> optional) {
+    }
+
     public static class Pojo {
 
-        private final String name = null;
+        private String name;
         private String fruitType;
         private int amount;
         private String untouched = "initial";

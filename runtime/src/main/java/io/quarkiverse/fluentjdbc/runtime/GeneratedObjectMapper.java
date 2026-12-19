@@ -4,6 +4,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 
@@ -16,6 +17,8 @@ import org.codejargon.fluentjdbc.api.query.Mapper;
  */
 @SuppressWarnings("rawtypes")
 final class GeneratedObjectMapper<T> implements Mapper<T> {
+
+    private static final int MAX_CONVERTED_NAMES = 256;
 
     private final GeneratedMapper<T> generated;
     private final Map<Class, ObjectMapperRsExtractor> extractors;
@@ -49,7 +52,33 @@ final class GeneratedObjectMapper<T> implements Mapper<T> {
         return this.generated.create(rs, columns, this.extractors);
     }
 
+    String[] fieldNames() {
+        return this.generated.fieldNames();
+    }
+
+    boolean matches(String field, String column) {
+        return Objects.equals(convert(field), convert(column));
+    }
+
+    Object[] readFields(ResultSet rs, int[] columns) throws SQLException {
+        return this.generated.readFields(rs, columns, this.extractors);
+    }
+
     private String convert(String name) {
-        return this.convertedNames.computeIfAbsent(name, this.converter);
+        var converted = this.convertedNames.get(name);
+        if (converted != null) {
+            return converted;
+        }
+        synchronized (this.convertedNames) {
+            converted = this.convertedNames.get(name);
+            if (converted != null) {
+                return converted;
+            }
+            converted = this.converter.apply(name);
+            if (converted != null && this.convertedNames.size() < MAX_CONVERTED_NAMES) {
+                this.convertedNames.put(name, converted);
+            }
+            return converted;
+        }
     }
 }

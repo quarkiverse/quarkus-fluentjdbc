@@ -7,50 +7,31 @@ import static io.quarkiverse.fluentjdbc.runtime.QueryParamNamer.UNNUMBERED;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Set;
-import java.util.function.BiConsumer;
+import java.util.Map;
 import java.util.function.Predicate;
-import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 import io.quarkus.runtime.annotations.RegisterForReflection;
-import io.vertx.core.json.JsonObject;
 
 /**
- * <p>
- * A helper class to produce dynamic queries which adds clauses to the query when the clauses are not null.
- * </p>
- *
- * <p>
- * Example: <br/>
- * <code>
- * - name = :name => with name null, </br>
- * - age > :age => age = 18 </br>
- * </code>
- * <p>
- * Will produce the following query: <code>where age > :age</code>
- * </p>
+ * Builds conditional SQL fragments. Instances are mutable and must not be shared between threads.
  */
 @RegisterForReflection
 public class DynamicQuery {
 
-    /**
-     * Matches a named JPQL/HQL parameter such as {@code :name} or {@code :age}.
-     */
-    private static final Pattern NAMED_PARAM = Pattern.compile(":(\\w+)");
+    private static final Pattern FIELD_NAME = Pattern.compile("\\w+");
 
     protected final List<Object> parameters = new ArrayList<>();
-
     protected String[] clauses;
     protected QueryOperator operator = AND;
     protected QueryParamNamer paramNamer = UNNUMBERED;
     protected boolean includeWhereKeyword = false;
+    private Map<String, Object> dtoParameters;
 
     public DynamicQuery selectClauses(String... clauses) {
-        this.clauses = clauses;
+        this.clauses = clauses.clone();
         return this;
     }
 
@@ -63,42 +44,22 @@ public class DynamicQuery {
         return this;
     }
 
-    public DynamicQuery paramsFromDto(Object dto, Object... otherParams) {
+    public DynamicQuery paramsFromDto(@DtoParam Object dto, Object... otherParams) {
         return paramsFromDto(dto, name -> true, otherParams);
     }
 
     /**
-     * Reads the values from the given DTO.
-     * Note: params() and paramsFromDto() are mutually exclusive — paramsFromDto() resets the parameter list.
-     *
-     * @param dto the DTO
-     * @param nameFilter the parameters to be ex- or included by checking the name of a field in the DTO.
-     * @param otherParams additional parameters that need to be used. These will be added after the parameters of the DTO.
-     * @return a list of parameters from the DTO plus the additional parameters
+     * Replaces the current parameters with DTO fields and additional positional parameters. Named parameters are matched
+     * by field name, not field order. Additional parameters supply placeholders not present in the DTO.
      */
-    public DynamicQuery paramsFromDto(Object dto, Predicate<String> nameFilter, Object... otherParams) {
+    public DynamicQuery paramsFromDto(@DtoParam Object dto, Predicate<String> nameFilter, Object... otherParams) {
         this.parameters.clear();
-        var clauseFields = extractFieldNamesFromClauses();
-        var dtoParams = JsonObject.mapFrom(dto).stream()
-                // Only include DTO fields that are referenced in a clause; exclude fields not in any clause
-                .filter(entry -> clauseFields.isEmpty() || clauseFields.contains(entry.getKey()))
-                // Filtered-out fields become null so their clause is excluded by validateParams
-                .map(entry -> nameFilter.test(entry.getKey()) ? entry.getValue() : null)
-                .toList();
-
-        this.parameters.addAll(dtoParams);
+        this.dtoParameters = new LinkedHashMap<>();
+        DtoParams.toMap(dto).forEach((name, value) -> this.dtoParameters.put(name, nameFilter.test(name) ? value : null));
         Collections.addAll(this.parameters, otherParams);
         return this;
     }
 
-    /**
-     * The naming of the parameters.
-     * <ul>
-     * <li>numbered: <code>name = ?1 and age > ?2</code>
-     * <li>unnumbered: <code>name = ? and age > ?</code>
-     * <li>named: <code>name = :name and age > :age</code>
-     * </ul>
-     */
     public DynamicQuery paramNamer(QueryParamNamer paramNamer) {
         this.paramNamer = paramNamer;
         return this;
@@ -109,172 +70,211 @@ public class DynamicQuery {
         return this;
     }
 
-    /**
-     * Instructs {@link #build()} to prepend {@code where} to the generated condition fragment.
-     */
     public DynamicQuery withWhere() {
         this.includeWhereKeyword = true;
         return this;
     }
 
     public QueryResult build() {
-        var paramCounter = new Counter(1);
-        var finalQuery = processClauses(paramCounter,
-                (exp, list) -> list.add("(%s)".formatted(renameParams(exp, paramCounter))), this.clauses);
-
-        if (this.includeWhereKeyword && !finalQuery.isBlank()) {
-            finalQuery = " where " + finalQuery;
+        var state = new BuildState();
+        var query = processClauses(state, this.operator, true, false, this.clauses);
+        if (this.includeWhereKeyword && !query.isBlank()) {
+            query = " where " + query;
         }
-
-        return new QueryResult(finalQuery, this.parameters);
+        return state.result(query);
     }
 
-    protected String processClauses(Counter paramCounter, BiConsumer<String, List<String>> consumer, String... clauses) {
+    private String processClauses(BuildState state, QueryOperator join, boolean wrap, boolean preferPositional,
+            String... expressions) {
         var validExpressions = new ArrayList<String>();
-        var paramIndex = 0;
-
-        for (var clause : clauses) {
+        for (var clause : expressions) {
             var expression = clause.stripTrailing();
-            var validationResult = validateParams(expression, paramIndex);
-
-            if (validationResult.isValid()) {
-                if (isFieldNameOnly(expression)) {
-                    validExpressions.add(nameExpression(expression, paramCounter));
-                } else {
-                    consumer.accept(expression, validExpressions);
-                }
-                paramIndex += validationResult.paramCount();
+            var shorthand = FIELD_NAME.matcher(expression).matches();
+            var placeholders = shorthand ? List.of(new Placeholder(0, expression.length(), expression))
+                    : placeholders(expression);
+            if (placeholders.isEmpty()) {
+                throw new IllegalArgumentException("Clause has no parameter: " + expression);
+            }
+            var values = new ArrayList<Object>(placeholders.size());
+            for (var placeholder : placeholders) {
+                values.add(state.value(placeholder.name(), expression, preferPositional));
+            }
+            if (values.stream().anyMatch(value -> value == null)) {
+                continue;
+            }
+            state.resultParameters.addAll(values);
+            if (shorthand) {
+                validExpressions.add(expression + " = " + parameter(expression, state));
             } else {
-                removeNullParams(paramIndex, validationResult.paramCount());
+                var renamed = renameParams(expression, placeholders, state);
+                validExpressions.add(wrap ? "(" + renamed + ")" : renamed);
             }
         }
-
-        return String.join(this.operator.value, validExpressions.toArray(String[]::new));
+        return String.join(join.value, validExpressions);
     }
 
-    protected String renameParams(String expression, Counter paramCounter) {
+    private String renameParams(String expression, List<Placeholder> placeholders, BuildState state) {
+        var result = new StringBuilder();
+        var offset = 0;
+        for (var placeholder : placeholders) {
+            result.append(expression, offset, placeholder.start());
+            result.append(placeholder.name() == null ? expression.substring(placeholder.start(), placeholder.end())
+                    : parameter(placeholder.name(), state));
+            offset = placeholder.end();
+        }
+        return result.append(expression, offset, expression.length()).toString();
+    }
+
+    private String parameter(String name, BuildState state) {
         return switch (this.paramNamer) {
-            case NAMED -> expression;
-            case NUMBERED -> {
-                var matcher = NAMED_PARAM.matcher(expression);
-                var sb = new StringBuffer();
-                while (matcher.find()) {
-                    matcher.appendReplacement(sb, Matcher.quoteReplacement("?%d".formatted(paramCounter.next())));
+            case NAMED -> ":" + name;
+            case NUMBERED -> "?" + state.nextNumber++;
+            case UNNUMBERED -> "?";
+        };
+    }
+
+    /**
+     * Finds parameters outside quoted SQL, comments, PostgreSQL casts and dollar-quoted strings.
+     */
+    private static List<Placeholder> placeholders(String sql) {
+        var result = new ArrayList<Placeholder>();
+        for (int i = 0; i < sql.length();) {
+            char c = sql.charAt(i);
+            if (c == '\'' || c == '"' || c == '`') {
+                boolean escapeString = c == '\'' && i > 0 && (sql.charAt(i - 1) == 'E' || sql.charAt(i - 1) == 'e')
+                        && (i == 1 || !isNameCharacter(sql.charAt(i - 2)));
+                i = skipQuoted(sql, i, c, escapeString);
+            } else if (c == '-' && i + 1 < sql.length() && sql.charAt(i + 1) == '-') {
+                int end = sql.indexOf('\n', i + 2);
+                i = end < 0 ? sql.length() : end + 1;
+            } else if (c == '/' && i + 1 < sql.length() && sql.charAt(i + 1) == '*') {
+                i = skipComment(sql, i);
+            } else if (c == '$' && dollarQuoteEnd(sql, i) > i) {
+                i = dollarQuoteEnd(sql, i);
+            } else if (c == ':' && i + 1 < sql.length() && sql.charAt(i + 1) == ':') {
+                i += 2;
+            } else if (c == ':' && i + 1 < sql.length() && isNameCharacter(sql.charAt(i + 1))) {
+                int end = i + 2;
+                while (end < sql.length() && isNameCharacter(sql.charAt(end))) {
+                    end++;
                 }
-                matcher.appendTail(sb);
-                yield sb.toString();
+                result.add(new Placeholder(i, end, sql.substring(i + 1, end)));
+                i = end;
+            } else if (c == '?') {
+                result.add(new Placeholder(i, i + 1, null));
+                i++;
+            } else {
+                i++;
             }
-            case UNNUMBERED -> replaceParams(expression, "?");
-        };
+        }
+        return result;
     }
 
-    private String nameExpression(String expression, Counter paramCounter) {
-        return switch (this.paramNamer) {
-            case NAMED -> "%s = %s%s".formatted(expression, this.paramNamer.param, expression);
-            case NUMBERED -> "%s = ?%d".formatted(expression, paramCounter.next());
-            case UNNUMBERED -> "%s = %s".formatted(expression, this.paramNamer.param);
-        };
+    private static boolean isNameCharacter(char c) {
+        return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '_';
     }
 
-    // Distinguishes a bare field name like "age" from a full expression like "age > :age"
-    private static boolean isFieldNameOnly(String expression) {
-        return expression.matches("\\w+");
+    private static int skipQuoted(String sql, int start, char quote, boolean escapeString) {
+        for (int i = start + 1; i < sql.length(); i++) {
+            if (escapeString && sql.charAt(i) == '\\') {
+                i++;
+            } else if (sql.charAt(i) == quote) {
+                if (i + 1 < sql.length() && sql.charAt(i + 1) == quote) {
+                    i++;
+                } else {
+                    return i + 1;
+                }
+            }
+        }
+        throw new IllegalArgumentException("Unterminated quoted SQL expression: " + sql);
     }
 
-    private void removeNullParams(int paramIndex, int times) {
-        this.parameters.subList(paramIndex, paramIndex + times).clear();
+    private static int skipComment(String sql, int start) {
+        int depth = 1;
+        for (int i = start + 2; i + 1 < sql.length(); i++) {
+            if (sql.charAt(i) == '/' && sql.charAt(i + 1) == '*') {
+                depth++;
+                i++;
+            } else if (sql.charAt(i) == '*' && sql.charAt(i + 1) == '/') {
+                if (--depth == 0) {
+                    return i + 2;
+                }
+                i++;
+            }
+        }
+        throw new IllegalArgumentException("Unterminated SQL comment: " + sql);
     }
 
-    private ValidParamResult validateParams(String expression, int paramIndex) {
-        var matcher = NAMED_PARAM.matcher(expression);
-        var isValid = true;
-        var paramCount = 0;
+    private static int dollarQuoteEnd(String sql, int start) {
+        int end = sql.indexOf('$', start + 1);
+        if (end < 0) {
+            return start;
+        }
+        for (int i = start + 1; i < end; i++) {
+            if (!isNameCharacter(sql.charAt(i))) {
+                return start;
+            }
+        }
+        var tag = sql.substring(start, end + 1);
+        int close = sql.indexOf(tag, end + 1);
+        if (close < 0) {
+            throw new IllegalArgumentException("Unterminated dollar-quoted SQL expression: " + sql);
+        }
+        return close + tag.length();
+    }
 
-        while (matcher.find()) {
-            var idx = paramIndex + paramCount;
-            isValid &= idx < this.parameters.size() && this.parameters.get(idx) != null;
-            paramCount++;
+    private record Placeholder(int start, int end, String name) {
+    }
+
+    private final class BuildState {
+        private final List<Object> resultParameters = new ArrayList<>();
+        private int positionalIndex;
+        private int nextNumber = 1;
+
+        Object value(String name, String expression, boolean preferPositional) {
+            if (!(preferPositional && this.positionalIndex < parameters.size())
+                    && dtoParameters != null && name != null && dtoParameters.containsKey(name)) {
+                return dtoParameters.get(name);
+            }
+            if (this.positionalIndex >= parameters.size()) {
+                throw new IllegalArgumentException("Not enough parameters for clause: " + expression);
+            }
+            return parameters.get(this.positionalIndex++);
         }
 
-        if (paramCount == 0) {
-            // No named params — clause uses one implicit/positional parameter
-            isValid = paramIndex < this.parameters.size() && this.parameters.get(paramIndex) != null;
-            paramCount = 1;
+        QueryResult result(String query) {
+            this.resultParameters.addAll(parameters.subList(this.positionalIndex, parameters.size()));
+            return new QueryResult(query, this.resultParameters);
         }
-
-        return new ValidParamResult(isValid, paramCount);
-    }
-
-    private static String replaceParams(String expression, String replacement) {
-        return NAMED_PARAM.matcher(expression).replaceAll(Matcher.quoteReplacement(replacement));
-    }
-
-    /**
-     * Extracts all field names referenced in the current clauses.
-     * Named parameters (":fieldName") and bare field names ("fieldName") are both collected.
-     */
-    private Set<String> extractFieldNamesFromClauses() {
-        if (this.clauses == null || this.clauses.length == 0) {
-            return Set.of();
-        }
-        return Arrays.stream(this.clauses)
-                .flatMap(clause -> {
-                    if (isFieldNameOnly(clause)) {
-                        return Stream.of(clause);
-                    }
-                    var matcher = NAMED_PARAM.matcher(clause);
-                    var names = new ArrayList<String>();
-                    while (matcher.find()) {
-                        names.add(matcher.group(1));
-                    }
-                    return names.stream();
-                })
-                .collect(Collectors.toSet());
-    }
-
-    /**
-     * Simple mutable counter used to number query parameters (?1, ?2, …).
-     */
-    protected static final class Counter {
-
-        private int value;
-
-        Counter(int start) {
-            this.value = start;
-        }
-
-        int next() {
-            return this.value++;
-        }
-    }
-
-    private record ValidParamResult(boolean isValid, int paramCount) {
     }
 
     public record QueryResult(String query, List<Object> parameters) {
+        public QueryResult {
+            parameters = Collections.unmodifiableList(new ArrayList<>(parameters));
+        }
     }
 
     public static class UpdateQuery extends DynamicQuery {
         protected String whereClause;
 
         public UpdateQuery(String[] clauses) {
-            this.clauses = clauses;
+            this.clauses = clauses.clone();
         }
 
         @Override
         public UpdateQuery params(Object... params) {
-            this.parameters.addAll(Arrays.asList(params));
+            super.params(params);
             return this;
         }
 
         @Override
-        public UpdateQuery paramsFromDto(Object dto, Object... otherParams) {
+        public UpdateQuery paramsFromDto(@DtoParam Object dto, Object... otherParams) {
             super.paramsFromDto(dto, otherParams);
             return this;
         }
 
         @Override
-        public UpdateQuery paramsFromDto(Object dto, Predicate<String> nameFilter, Object... otherParams) {
+        public UpdateQuery paramsFromDto(@DtoParam Object dto, Predicate<String> nameFilter, Object... otherParams) {
             super.paramsFromDto(dto, nameFilter, otherParams);
             return this;
         }
@@ -290,27 +290,25 @@ public class DynamicQuery {
             return this;
         }
 
+        @Override
         public QueryResult build() {
-            if (this.parameters.isEmpty()) {
+            if (this.parameters.isEmpty() && super.dtoParameters == null) {
                 throw new IllegalArgumentException("No parameters provided");
             }
-
-            this.operator = COMMA;
-            var paramCounter = new Counter(1);
-            BiConsumer<String, List<String>> updateExpAdder = (exp, list) -> list.add(renameParams(exp, paramCounter));
-            var query = processClauses(paramCounter, updateExpAdder, this.clauses);
-
+            var state = ((DynamicQuery) this).new BuildState();
+            var query = super.processClauses(state, COMMA, false, false, this.clauses);
             if (query.isBlank()) {
                 throw new IllegalStateException("Invalid UPDATE statement: No fields to update.");
             }
-
-            var whereQuery = this.whereClause != null ? processClauses(paramCounter, updateExpAdder, this.whereClause) : "";
             var finalQuery = "SET " + query;
-            if (!whereQuery.isBlank()) {
+            if (this.whereClause != null) {
+                var whereQuery = super.processClauses(state, AND, false, true, this.whereClause);
+                if (whereQuery.isBlank()) {
+                    throw new IllegalArgumentException("UPDATE WHERE clause has null parameters");
+                }
                 finalQuery += " WHERE " + whereQuery;
             }
-
-            return new QueryResult(finalQuery, this.parameters);
+            return state.result(finalQuery);
         }
     }
 }

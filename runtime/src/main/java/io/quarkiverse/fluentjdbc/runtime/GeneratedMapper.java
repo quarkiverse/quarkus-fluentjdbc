@@ -21,6 +21,12 @@ public interface GeneratedMapper<T> {
     String[] fieldNames();
 
     /**
+     * Reads field values without constructing an instance, using the same extractors as {@link #create}.
+     */
+    @SuppressWarnings("rawtypes")
+    Object[] readFields(ResultSet rs, int[] columns, Map<Class, ObjectMapperRsExtractor> extractors) throws SQLException;
+
+    /**
      * Creates an instance and fills it with the values of the given columns.
      *
      * @param columns the 1-based column index in the result set for each field, in the order of {@link #fieldNames()};

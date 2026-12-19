@@ -7,9 +7,11 @@ import java.lang.constant.ClassDesc;
 import java.lang.constant.DynamicConstantDesc;
 import java.lang.constant.MethodHandleDesc;
 import java.lang.reflect.Modifier;
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 import org.jboss.jandex.ClassInfo;
 import org.jboss.jandex.DotName;
@@ -39,7 +41,8 @@ import io.quarkus.gizmo2.Gizmo;
  */
 public class ObjectMapperProcessor {
 
-    private static final DotName OBJECT = DotName.createSimple(Object.class);
+    /** Repository projections the runtime maps itself, so no mapper is generated. */
+    private static final Set<String> PROJECTIONS_WITHOUT_MAPPER = Set.of(Map.class.getName(), "io.vertx.core.json.JsonObject");
 
     /**
      * @param samePackageAsMapper false if the class is a superclass in another package than the mapper
@@ -61,6 +64,7 @@ public class ObjectMapperProcessor {
             BuildProducer<GeneratedServiceProviderBuildItem> generatedServiceProviders,
             BuildProducer<ConstantBootstrapBuildItem> constantBootstraps,
             BuildProducer<BytecodeTransformerBuildItem> transformers,
+            RepositoryEntitiesBuildItem repositories,
             ServiceRegistrar services) {
 
         var classLoader = Thread.currentThread().getContextClassLoader();
@@ -69,16 +73,25 @@ public class ObjectMapperProcessor {
         var index = combinedIndex.getIndex();
         var accessByClass = new LinkedHashMap<String, Access>();
 
-        for (var className : ObjectMapperCallSites.find(applicationIndex.getIndex().getKnownClasses(), classLoader)) {
+        for (var className : withRepositoryEntities(
+                ObjectMapperCallSites.find(applicationIndex.getIndex().getKnownClasses(), index, classLoader), repositories)) {
             var mapped = mappedClass(className, index);
             if (mapped.isRecord()) {
                 generator.generateRecordMapper(mapped);
             } else {
                 var hierarchy = hierarchy(mapped, index);
+                for (var type : hierarchy) {
+                    for (var field : type.unsortedFields()) {
+                        if (!Modifier.isStatic(field.flags()) && !field.isSynthetic() && Modifier.isFinal(field.flags())) {
+                            throw error(className, "final field %s.%s cannot be written safely; use a record or mutable field"
+                                    .formatted(type.name(), field.name()));
+                        }
+                    }
+                }
                 generator.generateClassMapper(hierarchy);
                 for (var type : hierarchy) {
                     var name = type.name().toString();
-                    var access = new Access(type == mapped || samePackage(type, mapped), type == mapped);
+                    var access = new Access(type == mapped || ClassHierarchy.samePackage(type, mapped), type == mapped);
                     accessByClass.merge(name, access, Access::merge);
                 }
             }
@@ -108,7 +121,7 @@ public class ObjectMapperProcessor {
                     "the class is not in the Quarkus index (add it to the application, or to a dependency with a Jandex index)");
         }
         if (mapped.isRecord()) {
-            if (isPrivate(mapped, index) || Modifier.isPrivate(mapped.canonicalRecordConstructor().flags())) {
+            if (ClassHierarchy.isPrivate(mapped, index) || Modifier.isPrivate(mapped.canonicalRecordConstructor().flags())) {
                 throw error(className,
                         "a private record, enclosing class or canonical constructor cannot be accessed by the generated mapper");
             }
@@ -124,43 +137,23 @@ public class ObjectMapperProcessor {
         return mapped;
     }
 
-    /**
-     * The class and its superclasses, up to but excluding {@link Object}.
-     */
     private static List<ClassInfo> hierarchy(ClassInfo mapped, IndexView index) {
-        var hierarchy = new ArrayList<ClassInfo>();
-        for (var type = mapped; type != null && !type.name().equals(OBJECT); type = index.getClassByName(type.superName())) {
-            if (type != mapped && !samePackage(type, mapped) && !Modifier.isPublic(type.flags())) {
-                throw error(mapped.name().toString(),
-                        "its superclass %s is not public, so its fields cannot be set by the generated mapper"
-                                .formatted(type.name()));
-            }
-            hierarchy.add(type);
-            if (index.getClassByName(type.superName()) == null && !type.superName().equals(OBJECT)) {
-                throw error(mapped.name().toString(),
-                        "its superclass %s is not in the Quarkus index".formatted(type.superName()));
-            }
+        try {
+            return ClassHierarchy.of(mapped, index);
+        } catch (ClassHierarchy.InaccessibleException e) {
+            throw error(mapped.name().toString(), e.getMessage());
         }
-        return hierarchy;
-    }
-
-    private static boolean samePackage(ClassInfo first, ClassInfo second) {
-        return first.name().packagePrefix() == null ? second.name().packagePrefix() == null
-                : first.name().packagePrefix().equals(second.name().packagePrefix());
-    }
-
-    private static boolean isPrivate(ClassInfo type, IndexView index) {
-        for (var current = type; current != null; current = current.enclosingClass() == null ? null
-                : index.getClassByName(current.enclosingClass())) {
-            if (Modifier.isPrivate(current.flags())) {
-                return true;
-            }
-        }
-        return false;
     }
 
     private static IllegalStateException error(String className, String reason) {
         return new IllegalStateException(
                 "Cannot create a mapper for %s with objectMappers.forClass(): %s".formatted(className, reason));
+    }
+
+    private static Set<String> withRepositoryEntities(Set<String> callSites, RepositoryEntitiesBuildItem repositories) {
+        var all = new LinkedHashSet<>(callSites);
+        all.removeAll(PROJECTIONS_WITHOUT_MAPPER);
+        all.addAll(repositories.entityByRepository().values());
+        return all;
     }
 }
