@@ -475,6 +475,37 @@ public abstract class FluentRepository<T, ID> {
         return query().select("select count(*) from %s".formatted(table)).singleResult(rs -> rs.getLong(1));
     }
 
+    public long countBy(List<String> clauses, @DtoParam Object params) {
+        return countByDynamic(new DynamicQuery()
+                .selectClauses(clauses.toArray(String[]::new))
+                .paramsFromDto(params));
+    }
+
+    /**
+     * Counts rows matching the conditions in a dynamic query. Clauses whose parameters are null are skipped,
+     * and a query without clauses counts all rows.
+     */
+    public long countBy(DynamicQuery query) {
+        return countByDynamic(query);
+    }
+
+    private long countByDynamic(DynamicQuery query) {
+        var where = "";
+        var params = new ArrayList<>();
+
+        if (query.clauses != null && query.clauses.length > 0) {
+            var built = query.build();
+            where = built.query();
+            if (!query.includeWhereKeyword && !where.isBlank()) {
+                where = " where " + where;
+            }
+            params.addAll(built.parameters());
+        }
+
+        var sql = "select count(*) from %s%s".formatted(table, where);
+        return this.query().select(sql).params(params).singleResult(rs -> rs.getLong(1));
+    }
+
     public boolean existsById(ID id) {
         return query().select("select count(*) from %s where %s = ?".formatted(table, idColumn))
                 .params(id)

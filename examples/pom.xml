@@ -13,7 +13,9 @@
         <maven.compiler.source>25</maven.compiler.source>
         <maven.compiler.target>25</maven.compiler.target>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-        <quarkus.version>4.0.2</quarkus.version>
+
+        <compiler-plugin.version>3.16.0</compiler-plugin.version>
+        <quarkus.version>4.0.2.1</quarkus.version>
     </properties>
 
     <dependencyManagement>
@@ -65,7 +67,9 @@
                 <extensions>true</extensions>
             </plugin>
             <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-compiler-plugin</artifactId>
+                <version>${compiler-plugin.version}</version>
                 <configuration>
                     <parameters>true</parameters>
                 </configuration>
