@@ -27,6 +27,7 @@ import jakarta.ws.rs.BeanParam;
 import jakarta.ws.rs.DELETE;
 import jakarta.ws.rs.DefaultValue;
 import jakarta.ws.rs.GET;
+import jakarta.ws.rs.NotFoundException;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.PUT;
 import jakarta.ws.rs.Path;
@@ -53,7 +54,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static jakarta.ws.rs.core.HttpHeaders.CONTENT_DISPOSITION;
-import static jakarta.ws.rs.core.Response.Status.NOT_FOUND;
+import static jakarta.ws.rs.core.Response.Status.CREATED;
 
 
 @Path("/fruits")
@@ -90,13 +91,13 @@ public class FruitResource {
                 );
 
         Log.infof("%d fruits inserted in batch", rows.size());
-        return RestResponse.status(Response.Status.CREATED);
+        return RestResponse.status(CREATED);
     }
 
     @GET
     @Path("/search")
     public List<Fruit> search(@BeanParam @Valid SearchCriteria criteria) {
-        // dynamic search with operators, e.g. : where calories < 200 and fiber > 50 etc.
+        // simple dynamic search with operators, e.g. : where calories < 200 and fiber > 50 etc.
         var clauses = List.of(
                 "lower(name) like concat('%', lower(:name), '%')",
                 "lower(type) = lower(:type)",
@@ -126,12 +127,11 @@ public class FruitResource {
 
     @GET
     @Path("/{id}")
-    public Response findById(@RestPath UUID id) {
-        return this.fruits.findById(id)
-                .map(fruit -> Response.ok(fruit).build())
-                .orElseGet(() -> Response.status(NOT_FOUND).build());
+    public Fruit findById(@RestPath UUID id) {
+        return this.fruits.findById(id).orElseThrow(() -> new NotFoundException("Fruit(id=%s) not found".formatted(id)));
     }
 
+    // projection
     @GET
     @Path("/summary")
     public List<FruitSummary> findAllSummaries() {
@@ -173,8 +173,12 @@ public class FruitResource {
 
     @GET
     @Path("/count")
-    public long count() {
-        return this.fruits.count();
+    public long count(@RestQuery Optional<String> type, @RestQuery Optional<BigDecimal> maxCalories) {
+        var params = new HashMap<String, Object>();
+        params.put("type", type.orElse(null));
+        params.put("maxCalories", maxCalories.orElse(null));
+
+        return this.fruits.countBy(List.of("lower(type) = lower(:type)", "calories <= :maxCalories"), params);
     }
 
     @GET
@@ -183,6 +187,7 @@ public class FruitResource {
         return this.fruits.existsById(id);
     }
 
+    // keyset paging
     @GET
     @Path("/keyset")
     public Slice<FruitSummary> findAllKeyset(@RestQuery Optional<UUID> after, @RestQuery Optional<UUID> before,
@@ -194,6 +199,7 @@ public class FruitResource {
         return this.fruits.findAllKeyset(Sort.by("id"), cursor, size, FruitSummary.class);
     }
 
+    // dynamic searching with more finegrained controls
     @GET
     @Path("/search/dynamic")
     public List<Fruit> searchDynamic(@RestQuery Optional<BigDecimal> maxCalories, @RestQuery Optional<String> type) {
@@ -205,6 +211,7 @@ public class FruitResource {
         return this.fruits.search(query, Sort.by("id"));
     }
 
+    // dynamic searching with more finegrained controls
     @GET
     @Path("/search/farmers")
     public List<Farmer> searchFarmers(@RestQuery Optional<String> name, @RestQuery Optional<String> city) {
@@ -222,19 +229,20 @@ public class FruitResource {
 
     @DELETE
     @Path("/{id}")
-    public Response deleteById(@RestPath UUID id) {
+    public RestResponse<Void> deleteById(@RestPath UUID id) {
         if (this.fruits.deleteById(id).affectedRows() == 0) {
-            return Response.status(NOT_FOUND).build();
+            return RestResponse.notFound();
         }
-        return Response.noContent().build();
+        return RestResponse.noContent();
     }
 
+    // paging with a Slide: the client can request a slice of data, and the server returns a slice with information about whether there are more pages available
     @GET
     public Slice<Fruit> findAll(@RestQuery @DefaultValue("0") @Min(0) int start, @RestQuery @Min(1) @Max(100) @DefaultValue("50") long size) {
         return this.fruits.findAll(Sort.by("id"), Page.of(start / (int) size, (int) size));
     }
 
-    // switch to using native FluentJdbc from here on...
+    // switching to use native FluentJdbc from here on...
     @GET
     @Path("/farmers")
     public List<Farmer> findAllFarmers() {
@@ -242,6 +250,38 @@ public class FruitResource {
                 .select(App.Queries.SELECT_FARMER)
                 .maxRows(50L)
                 .listResult(Farmer::fromRow);
+    }
+
+    @GET
+    @Path("/farmers/{farmerId}/fruits")
+    public List<Map<String, Object>> findFarmerFruits(@RestPath Long farmerId) {
+        return this.fruits.query()
+                .select("""
+                        select fa.name as farmer_name, fr.name as fruit_name
+                        from farmer fa
+                        join fruit_farmer ff on ff.farmer_id = fa.id
+                        join fruit fr on fr.id = ff.fruit_id
+                        where fa.id = ?
+                        order by fr.name
+                        """)
+                .params(farmerId)
+                .listResult(Mappers.map());
+    }
+
+    // the join gives a row for every farmer of a fruit; distinct(rows, key) works on any row type, here a Map
+    @GET
+    @Path("/with-farmers/map")
+    public List<Map<String, Object>> findAllWithFarmersAsMaps() {
+        var rows = this.fruits.query()
+                .select("""
+                        select fr.id, fr.name
+                        from fruit fr
+                        join fruit_farmer ff on ff.fruit_id = fr.id
+                        order by fr.name
+                        """)
+                .listResult(Mappers.map());
+
+        return this.fruits.distinct(rows, row -> row.get("id"));
     }
 
     @POST
@@ -289,7 +329,7 @@ public class FruitResource {
             try {
                 return new CopyManager(con.unwrap(PgConnection.class)).copyOut(App.Queries.EXPORT_CSV, out);
             } catch (IOException e) {
-                throw new WebApplicationException(e);
+                throw new WebApplicationException(e, 500);
             }
         });
 

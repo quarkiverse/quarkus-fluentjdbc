@@ -26,6 +26,7 @@ Besides the basic CRUD, `FruitResource` shows more repository features:
 | `GET /fruits/summary/json`   | projection directly to a `JsonObject`                                                                |
 | `GET /fruits/search/map`     | search with a `Map` as criteria; `null` values are skipped                                           |
 | `GET /fruits/with-farmers`   | custom join query where `distinct(...)` removes duplicate fruits                                     |
+| `GET /fruits/farmers/{farmerId}/fruits` | join a farmer's fruits and map the farmer and fruit names to a record                     |
 | `GET /fruits/keyset`         | keyset pagination, forward (`after`) and backward (`before`)                                         |
 | `POST /fruits/batch`         | batch insert of a JSON array via native `query().batch(...)`, atomic through `query().transaction()` |
 | `GET /fruits/search/dynamic` | `DynamicQuery`                                                                                       |

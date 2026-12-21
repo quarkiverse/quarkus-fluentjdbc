@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -498,6 +499,57 @@ class FluentRepositoryTest {
         var criteria = new ItemCriteria(null, "x");
         assertEquals(List.of(1L, 2L), ids(repository.search(
                 List.of("group_name = :groupName", "amount = :amount"), criteria)));
+    }
+
+    @Test
+    void countByWithDynamicQuery() {
+        insertItems();
+
+        // Count all rows
+        assertEquals(5, repository.countBy(new DynamicQuery()));
+
+        // Count with single clause - explicit column name and parameter
+        var query1 = new DynamicQuery()
+                .selectClauses("group_name = :groupName")
+                .paramsFromDto(new ItemCriteria(null, "x"));
+        assertEquals(2, repository.countBy(query1));
+
+        // Count with another single clause - amount
+        var query2 = new DynamicQuery()
+                .selectClauses("amount = :amount")
+                .paramsFromDto(new ItemCriteria(20, null));
+        assertEquals(2, repository.countBy(query2));
+
+        // Count with multiple clauses (AND operator)
+        var query3 = new DynamicQuery()
+                .selectClauses("amount = :amount", "group_name = :groupName")
+                .paramsFromDto(new ItemCriteria(20, "x"));
+        assertEquals(1, repository.countBy(query3));
+
+        // Count with no matches
+        var query4 = new DynamicQuery()
+                .selectClauses("amount = :amount")
+                .paramsFromDto(new ItemCriteria(99, null));
+        assertEquals(0, repository.countBy(query4));
+    }
+
+    @Test
+    void countByWithMapParams() {
+        insertItems();
+
+        var params = new HashMap<String, Object>();
+        params.put("amount", 20);
+        params.put("groupName", null);
+        var query = new DynamicQuery()
+                .selectClauses("amount = :amount", "group_name = :groupName")
+                .paramsFromDto(params);
+        // null entries skip their clause
+        assertEquals(2, repository.countBy(query));
+
+        params.put("groupName", "x");
+        assertEquals(1, repository.countBy(new DynamicQuery()
+                .selectClauses("amount = :amount", "group_name = :groupName")
+                .paramsFromDto(params)));
     }
 
     private static List<Long> ids(List<Item> items) {

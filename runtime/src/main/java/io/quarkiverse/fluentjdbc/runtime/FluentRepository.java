@@ -1,5 +1,16 @@
 package io.quarkiverse.fluentjdbc.runtime;
 
+import io.quarkus.arc.Arc;
+import io.vertx.core.json.JsonObject;
+import org.codejargon.fluentjdbc.api.FluentJdbc;
+import org.codejargon.fluentjdbc.api.mapper.ObjectMappers;
+import org.codejargon.fluentjdbc.api.query.Mapper;
+import org.codejargon.fluentjdbc.api.query.Query;
+import org.codejargon.fluentjdbc.api.query.SelectQuery;
+import org.codejargon.fluentjdbc.api.query.UpdateResult;
+import org.codejargon.fluentjdbc.api.query.UpdateResultGenKeys;
+
+import javax.sql.DataSource;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -12,19 +23,6 @@ import java.util.Optional;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
-
-import javax.sql.DataSource;
-
-import org.codejargon.fluentjdbc.api.FluentJdbc;
-import org.codejargon.fluentjdbc.api.mapper.ObjectMappers;
-import org.codejargon.fluentjdbc.api.query.Mapper;
-import org.codejargon.fluentjdbc.api.query.Query;
-import org.codejargon.fluentjdbc.api.query.SelectQuery;
-import org.codejargon.fluentjdbc.api.query.UpdateResult;
-import org.codejargon.fluentjdbc.api.query.UpdateResultGenKeys;
-
-import io.quarkus.arc.Arc;
-import io.vertx.core.json.JsonObject;
 
 /**
  * Base class for repositories with the common CRUD operations, using only standard SQL so that it works on every database.
@@ -473,6 +471,37 @@ public abstract class FluentRepository<T, ID> {
 
     public long count() {
         return query().select("select count(*) from %s".formatted(table)).singleResult(rs -> rs.getLong(1));
+    }
+
+    public long countBy(List<String> clauses, @DtoParam Object params) {
+        return countByDynamic(new DynamicQuery()
+                .selectClauses(clauses.toArray(String[]::new))
+                .paramsFromDto(params));
+    }
+
+    /**
+     * Counts rows matching the conditions in a dynamic query. Clauses whose parameters are null are skipped,
+     * and a query without clauses counts all rows.
+     */
+    public long countBy(DynamicQuery query) {
+        return countByDynamic(query);
+    }
+
+    private long countByDynamic(DynamicQuery query) {
+        var where = "";
+        var params = new ArrayList<>();
+
+        if (query.clauses != null && query.clauses.length > 0) {
+            var built = query.build();
+            where = built.query();
+            if (!query.includeWhereKeyword && !where.isBlank()) {
+                where = " where " + where;
+            }
+            params.addAll(built.parameters());
+        }
+
+        var sql = "select count(*) from %s%s".formatted(table, where);
+        return this.query().select(sql).params(params).singleResult(rs -> rs.getLong(1));
     }
 
     public boolean existsById(ID id) {

@@ -16,7 +16,11 @@ import java.util.Map;
  * @param previousKey for keyset paging: the values of the key properties of the first row, to be given as the {@code before}
  *        of {@link FluentRepository#findAllKeysetBefore}, or {@code null} when there is no previous page
  */
-public record Slice<T>(List<T> items, boolean hasNext, Map<String, Object> nextKey, boolean hasPrevious,
+public record Slice<T>(
+        List<T> items,
+        boolean hasNext,
+        Map<String, Object> nextKey,
+        boolean hasPrevious,
         Map<String, Object> previousKey) {
 
     public Slice {
