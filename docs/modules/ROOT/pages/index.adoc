@@ -275,6 +275,10 @@ repo.findAllKeyset(Sort.by("name", "id"), 20);        // first keyset page
 repo.findAllKeyset(Sort.by("name", "id"), 20, FruitSummary.class); // projected keyset page
 repo.findAllKeyset(Sort.by("name", "id"), slice.nextKey(), 20); // next page
 repo.findAllKeysetBefore(Sort.by("name", "id"), slice.previousKey(), 20); // previous page
+repo.findBy("type = ? and price > ?", "citrus", 10);  // List<Fruit>
+repo.findBy(Sort.by("name"), "type = ?", "citrus");   // List<Fruit>, sorted
+repo.findBy(FruitSummary.class, "type = ?", "citrus"); // List<FruitSummary>
+repo.findBy(Sort.by("name"), FruitSummary.class, "type = ?", "citrus");
 repo.search(List.of("type = :type"), criteria);       // List<Fruit>, clauses joined with AND
 repo.search(List.of("name", "type = :type"), criteria, QueryOperator.OR);
 repo.search(List.of("type = :type"), criteria, Sort.by("name"));
@@ -285,6 +289,8 @@ repo.search(List.of("type = :type"), criteria, Sort.by("name"), Page.of(0, 20), 
 repo.count();
 repo.existsById(id);
 repo.deleteById(id);
+repo.deleteBy("amount > ? and type = ?", 10, "citrus");
+repo.deleteAll();
 ----
 
 `search` takes application-authored SQL clauses and a criteria DTO: clauses with a `null` parameter are left out and

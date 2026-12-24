@@ -145,6 +145,36 @@ public abstract class FluentRepository<T, ID> {
     }
 
     /**
+     * Reads the rows that match a condition, for example {@code findBy("amount > ? and group_name = ?", 10, "x")}.
+     * The condition is application-authored SQL without {@code where}; pass values only as {@code ?} parameters, never
+     * concatenated into the condition. Use {@link #findAll()} to read every row.
+     *
+     * @throws IllegalArgumentException when the condition is null or blank
+     */
+    public List<T> findBy(String where, Object... params) {
+        return findBy(Sort.unsorted(), where, params);
+    }
+
+    /**
+     * Like {@link #findBy(String, Object...)}, in the order of the sort.
+     */
+    public List<T> findBy(Sort sort, String where, Object... params) {
+        return selectBy(columns(), where, sort, params).listResult(mapper());
+    }
+
+    /**
+     * Like {@link #findBy(String, Object...)}, reading only the fields of the projection type.
+     */
+    public <R> List<R> findBy(Class<R> type, String where, Object... params) {
+        return findBy(Sort.unsorted(), type, where, params);
+    }
+
+    public <R> List<R> findBy(Sort sort, Class<R> type, String where, Object... params) {
+        var projection = projection(type);
+        return selectBy(projection.columns(), where, sort, params).listResult(projection.mapper());
+    }
+
+    /**
      * Reads one page of rows ordered by the id.
      */
     public Slice<T> findAll(Page page) {
@@ -563,6 +593,20 @@ public abstract class FluentRepository<T, ID> {
         return query().update("delete from %s where %s = ?".formatted(table, idColumn)).params(id).run();
     }
 
+    /**
+     * Deletes the rows that match a condition, for example {@code deleteBy("amount > ? and group_name = ?", 10, "x")}.
+     * The condition is application-authored SQL without {@code where}; pass values only as {@code ?} parameters, never
+     * concatenated into the condition. Use {@link #deleteAll()} to delete every row.
+     *
+     * @throws IllegalArgumentException when the condition is null or blank
+     */
+    public UpdateResult deleteBy(String where, Object... params) {
+        if (where == null || where.isBlank()) {
+            throw new IllegalArgumentException("where condition is required, use deleteAll() to delete all rows");
+        }
+        return query().update("delete from %s where %s".formatted(table, where)).params(params).run();
+    }
+
     public UpdateResult deleteAll() {
         return query().update("delete from %s".formatted(table)).run();
     }
@@ -667,6 +711,14 @@ public abstract class FluentRepository<T, ID> {
 
     private SelectQuery select(String selectedColumns, Sort sort) {
         return query().select("select %s from %s%s".formatted(selectedColumns, table, orderBy(sort)));
+    }
+
+    private SelectQuery selectBy(String selectedColumns, String where, Sort sort, Object[] params) {
+        if (where == null || where.isBlank()) {
+            throw new IllegalArgumentException("where condition is required, use findAll() to read all rows");
+        }
+        return query().select("select %s from %s where %s%s".formatted(selectedColumns, table, where, orderBy(sort)))
+                .params(params);
     }
 
     private SelectQuery select(String selectedColumns, Sort sort, Page page) {

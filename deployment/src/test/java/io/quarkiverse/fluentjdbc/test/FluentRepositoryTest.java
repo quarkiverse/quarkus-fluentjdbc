@@ -552,6 +552,61 @@ class FluentRepositoryTest {
                 .paramsFromDto(params)));
     }
 
+    @Test
+    void deleteByCondition() {
+        insertItems();
+
+        assertEquals(1, repository.deleteBy("amount = ? and group_name = ?", 30, "y").affectedRows());
+        assertEquals(1, repository.deleteBy("group_name is null").affectedRows());
+        assertEquals(List.of(1L, 2L, 3L), ids(repository.findAll()));
+
+        assertEquals(0, repository.deleteBy("amount > ?", 99).affectedRows());
+        assertEquals(3, repository.deleteBy("amount > ? or id = ?", 15, 1L).affectedRows());
+        assertEquals(0, repository.count());
+    }
+
+    @Test
+    void deleteByRequiresCondition() {
+        insertItems();
+
+        assertThrows(IllegalArgumentException.class, () -> repository.deleteBy(null));
+        assertThrows(IllegalArgumentException.class, () -> repository.deleteBy("  "));
+        assertEquals(5, repository.count());
+    }
+
+    @Test
+    void findByCondition() {
+        insertItems();
+
+        assertEquals(List.of(3L, 4L), ids(repository.findBy("amount > ? and group_name = ?", 15, "y")));
+        assertEquals(List.of(5L), ids(repository.findBy("group_name is null")));
+        assertEquals(List.of(1L, 4L, 5L), ids(repository.findBy(Sort.by("id"), "amount = ? or id = ?", 30, 1L)));
+        assertEquals(List.of(), repository.findBy("amount > ?", 99));
+        assertEquals(5, repository.count());
+    }
+
+    @Test
+    void findByWithSortAndProjection() {
+        insertItems();
+
+        assertEquals(List.of("a", "c"), names(repository.findBy(Sort.by("name"), "amount = ?", 20)));
+        assertEquals(List.of(new NameSummary("c"), new NameSummary("a")),
+                repository.findBy(Sort.desc("name"), NameSummary.class, "amount = ?", 20));
+        assertEquals("select name from repo_item where amount = ? order by name desc", QueryCapture.sql);
+        assertEquals(2, repository.findBy(NameSummary.class, "amount = ?", 20).size());
+        assertEquals(List.of(new ItemSummary(2L, "a"), new ItemSummary(3L, "c")),
+                repository.findBy(Sort.by("id"), ItemSummary.class, "amount = ?", 20));
+    }
+
+    @Test
+    void findByRequiresCondition() {
+        insertItems();
+
+        assertThrows(IllegalArgumentException.class, () -> repository.findBy(null));
+        assertThrows(IllegalArgumentException.class, () -> repository.findBy("  "));
+        assertThrows(IllegalArgumentException.class, () -> repository.findBy(Sort.by("id"), NameSummary.class, ""));
+    }
+
     private static List<Long> ids(List<Item> items) {
         return items.stream().map(Item::id).toList();
     }
