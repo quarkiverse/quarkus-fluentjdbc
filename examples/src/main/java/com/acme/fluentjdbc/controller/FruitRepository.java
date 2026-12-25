@@ -11,6 +11,7 @@ import java.util.UUID;
 public class FruitRepository extends FluentRepository<Fruit, UUID> {
 
     public FruitRepository() {
+        // table, primary key column
         super("fruit", "id");
     }
 

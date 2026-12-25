@@ -116,7 +116,7 @@ public class FruitResource {
     @Path("/{id}")
     public RestResponse<Void> update(@RestPath UUID id, @Valid FruitPUT fruit) {
         // partial update: only the non-null fields of the DTO are set
-        var count = this.fruits.update(id, fruit).affectedRows();
+        var count = this.fruits.updateDynamic(id, fruit).affectedRows();
 
         if (count > 0) {
             Log.infof("%d fruits updated", count);

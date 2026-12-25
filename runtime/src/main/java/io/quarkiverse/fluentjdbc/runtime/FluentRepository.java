@@ -89,6 +89,14 @@ public abstract class FluentRepository<T, ID> {
     }
 
     /**
+     * @return the mapper of a row of another type, such as a projection, for custom queries. The type needs a generated
+     *         object mapper, which is created when the type is a class literal in the call: {@code mapper(Summary.class)}.
+     */
+    protected final <R> Mapper<R> mapper(Class<R> type) {
+        return objectMappers().forClass(type);
+    }
+
+    /**
      * @return the column of the property, for custom queries
      * @throws IllegalArgumentException when the entity has no such property
      */
@@ -142,6 +150,36 @@ public abstract class FluentRepository<T, ID> {
     public <R> List<R> findAll(Sort sort, Class<R> type) {
         var projection = projection(type);
         return select(projection.columns(), sort).listResult(projection.mapper());
+    }
+
+    /**
+     * Reads the rows that match a condition, for example {@code findBy("amount > ? and group_name = ?", 10, "x")}.
+     * The condition is application-authored SQL without {@code where}; pass values only as {@code ?} parameters, never
+     * concatenated into the condition. Use {@link #findAll()} to read every row.
+     *
+     * @throws IllegalArgumentException when the condition is null or blank
+     */
+    public List<T> findBy(String where, Object... params) {
+        return findBy(Sort.unsorted(), where, params);
+    }
+
+    /**
+     * Like {@link #findBy(String, Object...)}, in the order of the sort.
+     */
+    public List<T> findBy(Sort sort, String where, Object... params) {
+        return selectBy(columns(), where, sort, params).listResult(mapper());
+    }
+
+    /**
+     * Like {@link #findBy(String, Object...)}, reading only the fields of the projection type.
+     */
+    public <R> List<R> findBy(Class<R> type, String where, Object... params) {
+        return findBy(Sort.unsorted(), type, where, params);
+    }
+
+    public <R> List<R> findBy(Sort sort, Class<R> type, String where, Object... params) {
+        var projection = projection(type);
+        return selectBy(projection.columns(), where, sort, params).listResult(projection.mapper());
     }
 
     /**
@@ -541,11 +579,37 @@ public abstract class FluentRepository<T, ID> {
     }
 
     /**
+     * Runs an update. The statement is either complete, for any table, or the part after the table name:
+     * <ul>
+     * <li>{@code update("set a = ?, b = ? where name in (:names)", ...)} runs {@code update
+     *
+    <table>
+     *  set a = ?, ...}; the
+     * keyword {@code set} is optional</li>
+     * <li>{@code update("update other_table set a = ? where xyz = ?", ...)} runs as it is</li>
+     * </ul>
+     * The statement is application-authored SQL; pass values only as parameters, never concatenated into it.
+     *
+     * @throws IllegalArgumentException when the statement is null or blank
+     */
+    public UpdateResult update(String statement, Object... params) {
+        return query().update(updateSql(statement)).params(params).run();
+    }
+
+    /**
+     * Runs an update like {@link #update(String, Object...)} with named parameters, where a collection expands to a list
+     * of values: {@code update("set a = :a where name in (:names)", Map.of("a", 1, "names", List.of("x", "y")))}.
+     */
+    public UpdateResult update(String statement, Map<String, ?> namedParams) {
+        return query().update(updateSql(statement)).namedParams(namedParams).run();
+    }
+
+    /**
      * Updates the non-null fields of the DTO of the row with the id. The id itself is never updated.
      *
      * @throws IllegalArgumentException when the DTO has no field with a value
      */
-    public UpdateResult update(ID id, @DtoParam Object dto) {
+    public UpdateResult updateDynamic(ID id, @DtoParam Object dto) {
         var values = writableValues(dto, true);
         if (values.isEmpty()) {
             throw new IllegalArgumentException("nothing to update: all fields of the DTO are null");
@@ -559,8 +623,49 @@ public abstract class FluentRepository<T, ID> {
         return query().update("update %s set %s where %s = ?".formatted(table, set, idColumn)).params(params).run();
     }
 
+    /**
+     * Updates the rows that match the condition, with the set clauses of which the DTO has a value, like
+     * {@link #search(List, Object)} does for reading: {@code updateDynamic(List.of("name = :name", "price = :price"),
+     * "id = :id", dto)}. A clause is left out when the DTO has no value for its parameter. Without a condition
+     * ({@code where} is {@code null}) every row is updated.
+     *
+     * @throws IllegalStateException when no clause has a value
+     */
+    public UpdateResult updateDynamic(List<String> setClauses, String where, @DtoParam Object dto) {
+        if (setClauses == null || setClauses.stream().anyMatch(clause -> clause == null)) {
+            throw new IllegalArgumentException("Set clauses must not be null");
+        }
+        if (dto == null) {
+            throw new IllegalArgumentException("Update DTO must not be null");
+        }
+        return updateDynamic(new DynamicQuery.UpdateQuery(setClauses.toArray(String[]::new)).where(where).paramsFromDto(dto));
+    }
+
+    /**
+     * Updates the rows of a dynamic update query, for full control of the clauses and the parameters. The query has no
+     * condition unless it sets one, so it then updates every row.
+     */
+    public UpdateResult updateDynamic(DynamicQuery.UpdateQuery query) {
+        var built = query.paramNamer(QueryParamNamer.UNNUMBERED).build();
+        return query().update("update %s %s".formatted(table, built.query())).params(built.parameters()).run();
+    }
+
     public UpdateResult deleteById(ID id) {
         return query().update("delete from %s where %s = ?".formatted(table, idColumn)).params(id).run();
+    }
+
+    /**
+     * Deletes the rows that match a condition, for example {@code deleteBy("amount > ? and group_name = ?", 10, "x")}.
+     * The condition is application-authored SQL without {@code where}; pass values only as {@code ?} parameters, never
+     * concatenated into the condition. Use {@link #deleteAll()} to delete every row.
+     *
+     * @throws IllegalArgumentException when the condition is null or blank
+     */
+    public UpdateResult deleteBy(String where, Object... params) {
+        if (where == null || where.isBlank()) {
+            throw new IllegalArgumentException("where condition is required, use deleteAll() to delete all rows");
+        }
+        return query().update("delete from %s where %s".formatted(table, where)).params(params).run();
     }
 
     public UpdateResult deleteAll() {
@@ -667,6 +772,14 @@ public abstract class FluentRepository<T, ID> {
 
     private SelectQuery select(String selectedColumns, Sort sort) {
         return query().select("select %s from %s%s".formatted(selectedColumns, table, orderBy(sort)));
+    }
+
+    private SelectQuery selectBy(String selectedColumns, String where, Sort sort, Object[] params) {
+        if (where == null || where.isBlank()) {
+            throw new IllegalArgumentException("where condition is required, use findAll() to read all rows");
+        }
+        return query().select("select %s from %s where %s%s".formatted(selectedColumns, table, where, orderBy(sort)))
+                .params(params);
     }
 
     private SelectQuery select(String selectedColumns, Sort sort, Page page) {
@@ -779,6 +892,23 @@ public abstract class FluentRepository<T, ID> {
             sql.append(columns.get(i)).append(orders.get(i).ascending() ? " > ?" : " < ?").append(")");
             params.add(DtoParams.toParameter(after.get(orders.get(i).property())));
         }
+    }
+
+    private String updateSql(String statement) {
+        if (statement == null || statement.isBlank()) {
+            throw new IllegalArgumentException("update statement is required");
+        }
+        var trimmed = statement.strip();
+        if (startsWithKeyword(trimmed, "update")) {
+            return trimmed;
+        }
+        var assignments = startsWithKeyword(trimmed, "set") ? trimmed.substring(3).stripLeading() : trimmed;
+        return "update %s set %s".formatted(table, assignments);
+    }
+
+    private static boolean startsWithKeyword(String statement, String keyword) {
+        return statement.regionMatches(true, 0, keyword, 0, keyword.length())
+                && (statement.length() == keyword.length() || Character.isWhitespace(statement.charAt(keyword.length())));
     }
 
     private LinkedHashMap<String, Object> writableValues(Object dto, boolean withoutId) {
