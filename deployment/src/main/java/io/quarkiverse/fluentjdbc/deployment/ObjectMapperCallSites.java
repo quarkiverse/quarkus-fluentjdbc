@@ -28,6 +28,7 @@ final class ObjectMapperCallSites {
 
     private static final String OBJECT_MAPPERS = Type.getInternalName(ObjectMappers.class);
     private static final String FOR_CLASS = "forClass";
+    private static final String MAPPER = "mapper";
     private static final String SEARCH = "search";
     private static final String SEARCH_DESCRIPTOR = "(L%s;Ljava/lang/Class;)Ljava/util/List;"
             .formatted(Type.getInternalName(DynamicQuery.class));
@@ -88,10 +89,11 @@ final class ObjectMapperCallSites {
     }
 
     /**
-     * {@code objectMappers.forClass(X.class)} or {@code repository.search(..., X.class)}.
+     * {@code objectMappers.forClass(X.class)}, {@code mapper(X.class)} or {@code repository.search(..., X.class)}.
      */
     private static boolean isMapperCall(MethodInsnNode call, IndexView index) {
         return call.owner.equals(OBJECT_MAPPERS) && call.name.equals(FOR_CLASS) && call.desc.equals(FOR_CLASS_DESCRIPTOR)
+                || call.name.equals(MAPPER) && call.desc.equals(FOR_CLASS_DESCRIPTOR) && isRepository(call.owner, index)
                 || call.name.equals(SEARCH)
                         && SEARCH_DESCRIPTORS.contains(call.desc)
                         && isRepository(call.owner, index)

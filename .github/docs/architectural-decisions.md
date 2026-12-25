@@ -108,3 +108,14 @@ explicit lifecycle dependencies rather than recorder proxies:
   bootstraps, retaining the native-image metadata.
 
 The runtime helper classes retain their existing names, but no longer use recorder annotations or `RuntimeValue` wrappers.
+
+## ADR-05: Repository updates: statement fragments and dynamic updates
+
+- `update(String, Object...)` and `update(String, Map)` take either a complete `update ...` statement, which runs as it is and may
+  target any table, or the part after the table name, with an optional leading `set`. The statement is application-authored SQL.
+- A list for `in` is expanded by FluentJdbc only for named parameters, so it is written as `name in (:names)` with the Map overload.
+  The extension adds no expansion of its own.
+- The former `update(id, dto)` is `updateDynamic(id, dto)`: it writes only non-null fields. `updateDynamic(List, where, dto)` and
+  `updateDynamic(DynamicQuery.UpdateQuery)` reuse `DynamicQuery.UpdateQuery` for clause selection; a missing where updates every row.
+- `mapper(Class)` gives custom queries a generated mapper for another type; the class literal is found at build time like `forClass`.
+- `insertAll` is unchanged.

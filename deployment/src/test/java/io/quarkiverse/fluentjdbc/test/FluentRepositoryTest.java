@@ -87,14 +87,75 @@ class FluentRepositoryTest {
         assertTrue(repository.existsById(1L));
         assertEquals(1, repository.count());
 
-        repository.update(1L, new ItemPatch("pear", null));
+        repository.updateDynamic(1L, new ItemPatch("pear", null));
         assertEquals(new Item(1L, "pear", 3, "fruit"), repository.findById(1L).orElseThrow());
 
-        assertThrows(IllegalArgumentException.class, () -> repository.update(1L, new ItemPatch(null, null)));
+        assertThrows(IllegalArgumentException.class, () -> repository.updateDynamic(1L, new ItemPatch(null, null)));
 
         assertEquals(1, repository.deleteById(1L).affectedRows());
         assertTrue(repository.findById(1L).isEmpty());
         assertFalse(repository.existsById(1L));
+    }
+
+    @Test
+    void updatesWithStatement() {
+        insertItems();
+
+        assertEquals(2, repository.update("set amount = ? where group_name = ?", 99, "x").affectedRows());
+        assertEquals(1, repository.update("amount = ?, name = ? where id = ?", 5, "z", 3L).affectedRows());
+        assertEquals(new Item(3L, "z", 5, "y"), repository.findById(3L).orElseThrow());
+        assertEquals(99, repository.findById(1L).orElseThrow().amount());
+        assertEquals(5, repository.update("extra = ?", "all").affectedRows());
+    }
+
+    @Test
+    void updatesWithCompleteStatement() {
+        insertItems();
+
+        assertEquals(1, repository.update("UPDATE repo_item SET amount = ? WHERE id = ?", 7, 4L).affectedRows());
+        assertEquals(7, repository.findById(4L).orElseThrow().amount());
+        assertThrows(IllegalArgumentException.class, () -> repository.update(" "));
+    }
+
+    @Test
+    void updatesWithListParameter() {
+        insertItems();
+
+        assertEquals(2, repository.update("amount = :amount where name in (:names)",
+                Map.of("amount", 0, "names", List.of("a", "b"))).affectedRows());
+        assertEquals(0, repository.findById(2L).orElseThrow().amount());
+        assertEquals(0, repository.findById(4L).orElseThrow().amount());
+        assertEquals(10, repository.findById(1L).orElseThrow().amount());
+    }
+
+    @Test
+    void updatesDynamicWithClauses() {
+        insertItems();
+
+        assertEquals(1, repository.updateDynamic(List.of("name = :name", "amount = :amount"), "id = :id",
+                new ItemChange(2L, "pear", null)).affectedRows());
+        assertEquals(new Item(2L, "pear", 20, "x"), repository.findById(2L).orElseThrow());
+        assertThrows(IllegalStateException.class, () -> repository.updateDynamic(List.of("name = :name"), "id = :id",
+                new ItemChange(2L, null, null)));
+    }
+
+    @Test
+    void updatesDynamicWithoutCondition() {
+        insertItems();
+
+        assertEquals(5,
+                repository.updateDynamic(List.of("amount = :amount"), null, new ItemChange(null, null, 1)).affectedRows());
+        assertEquals(1, repository.findById(5L).orElseThrow().amount());
+    }
+
+    @Test
+    void updatesDynamicWithQuery() {
+        insertItems();
+
+        var query = new DynamicQuery.UpdateQuery(new String[] { "amount = :amount" }).where("group_name = :groupName")
+                .paramsFromDto(new ItemCriteria(3, "y"));
+        assertEquals(2, repository.updateDynamic(query).affectedRows());
+        assertEquals(3, repository.findById(4L).orElseThrow().amount());
     }
 
     @Test
@@ -643,6 +704,9 @@ class FluentRepositoryTest {
     }
 
     public record RangeCriteria(Integer minimum, Integer maximum, String groupName) {
+    }
+
+    public record ItemChange(Long id, String name, Integer amount) {
     }
 
     public record ItemPatch(String name, Integer amount) {

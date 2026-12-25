@@ -262,7 +262,12 @@ public class FruitRepository extends FluentRepository<Fruit, UUID> {
 ----
 repo.insert(fruit);                                   // returns UpdateResult; the id comes from the dto or the database
 repo.insert(id, fruit);                               // you supply the id
-repo.update(id, patch);                               // partial: only non-null fields are written
+repo.updateDynamic(id, patch);                        // partial: only non-null fields are written
+repo.updateDynamic(List.of("name = :name", "price = :price"), "id = :id", dto); // clauses without a value are left out
+repo.updateDynamic(updateQuery);                      // full control with a DynamicQuery.UpdateQuery
+repo.update("set price = ? where name = ?", 3, "pear"); // 'update <table>' is added; 'set' is optional
+repo.update("update other set a = ? where id = ?", 1, 2); // a complete statement runs as it is
+repo.update("price = :p where name in (:names)", Map.of("p", 3, "names", List.of("a", "b"))); // lists need named params
 repo.findById(id);                                    // Optional<Fruit>
 repo.findById(id, FruitSummary.class);                // Optional<FruitSummary>
 repo.findAll();                                       // List<Fruit>
