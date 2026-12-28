@@ -20,6 +20,10 @@ public record Sort(List<Order> orders) {
         return new Sort(List.of());
     }
 
+    public static Sort by(String sortBy, boolean ascending) {
+        return new Sort(List.of(new Order(sortBy, ascending)));
+    }
+
     /**
      * @return ascending on all properties, in the given order
      */

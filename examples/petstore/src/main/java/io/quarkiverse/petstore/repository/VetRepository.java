@@ -17,6 +17,7 @@ public class VetRepository extends FluentRepository<Vet, Integer> {
     /**
      * Returns a list of vets with their specialties grouped as a JSON array.
      * Useful for mapping and returning 1-to-many relations.
+     * Manual mapping is used here (fromRow).
      */
     public List<VetWithSpeciality> withSpecialties() {
         return query()
