@@ -16,7 +16,7 @@
 
         <!-- libs -->
         <quarkus.platform.version>4.0.2.1</quarkus.platform.version>
-        <quarkus-fluentjdbc.version>2.3.0</quarkus-fluentjdbc.version>
+        <quarkus-fluentjdbc.version>999-SNAPSHOT</quarkus-fluentjdbc.version>
 
         <!-- plugins -->
         <versions-plugin.version>2.26.0</versions-plugin.version>
