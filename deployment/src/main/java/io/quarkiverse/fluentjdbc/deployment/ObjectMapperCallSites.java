@@ -16,8 +16,8 @@ import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.LdcInsnNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 
-import io.quarkiverse.fluentjdbc.runtime.DynamicQuery;
-import io.quarkiverse.fluentjdbc.runtime.FluentRepository;
+import io.quarkiverse.fluentjdbc.runtime.repository.DynamicQuery;
+import io.quarkiverse.fluentjdbc.runtime.repository.FluentRepository;
 import io.quarkus.deployment.util.IoUtil;
 
 /**
@@ -33,32 +33,32 @@ final class ObjectMapperCallSites {
     private static final String SEARCH_DESCRIPTOR = "(L%s;Ljava/lang/Class;)Ljava/util/List;"
             .formatted(Type.getInternalName(DynamicQuery.class));
     private static final String SEARCH_SORTED_DESCRIPTOR = "(L%s;L%s;Ljava/lang/Class;)Ljava/util/List;"
-            .formatted(Type.getInternalName(DynamicQuery.class), "io/quarkiverse/fluentjdbc/runtime/Sort");
+            .formatted(Type.getInternalName(DynamicQuery.class), "io/quarkiverse/fluentjdbc/runtime/repository/Sort");
     private static final Set<String> SEARCH_DESCRIPTORS = Set.of(
             SEARCH_DESCRIPTOR,
             SEARCH_SORTED_DESCRIPTOR,
             "(Ljava/util/List;Ljava/lang/Object;Ljava/lang/Class;)Ljava/util/List;",
-            "(Ljava/util/List;Ljava/lang/Object;Lio/quarkiverse/fluentjdbc/runtime/Sort;Ljava/lang/Class;)Ljava/util/List;",
-            "(Ljava/util/List;Ljava/lang/Object;Lio/quarkiverse/fluentjdbc/runtime/QueryOperator;"
-                    + "Lio/quarkiverse/fluentjdbc/runtime/Sort;Ljava/lang/Class;)Ljava/util/List;",
-            "(Ljava/util/List;Ljava/lang/Object;Lio/quarkiverse/fluentjdbc/runtime/Sort;"
-                    + "Lio/quarkiverse/fluentjdbc/runtime/Page;Ljava/lang/Class;)Lio/quarkiverse/fluentjdbc/runtime/Slice;",
-            "(Ljava/util/List;Ljava/lang/Object;Lio/quarkiverse/fluentjdbc/runtime/QueryOperator;"
-                    + "Lio/quarkiverse/fluentjdbc/runtime/Sort;Lio/quarkiverse/fluentjdbc/runtime/Page;Ljava/lang/Class;)"
-                    + "Lio/quarkiverse/fluentjdbc/runtime/Slice;",
-            "(Lio/quarkiverse/fluentjdbc/runtime/DynamicQuery;Lio/quarkiverse/fluentjdbc/runtime/Sort;"
-                    + "Lio/quarkiverse/fluentjdbc/runtime/Page;Ljava/lang/Class;)Lio/quarkiverse/fluentjdbc/runtime/Slice;");
+            "(Ljava/util/List;Ljava/lang/Object;Lio/quarkiverse/fluentjdbc/runtime/repository/Sort;Ljava/lang/Class;)Ljava/util/List;",
+            "(Ljava/util/List;Ljava/lang/Object;Lio/quarkiverse/fluentjdbc/runtime/repository/QueryOperator;"
+                    + "Lio/quarkiverse/fluentjdbc/runtime/repository/Sort;Ljava/lang/Class;)Ljava/util/List;",
+            "(Ljava/util/List;Ljava/lang/Object;Lio/quarkiverse/fluentjdbc/runtime/repository/Sort;"
+                    + "Lio/quarkiverse/fluentjdbc/runtime/repository/Page;Ljava/lang/Class;)Lio/quarkiverse/fluentjdbc/runtime/repository/Slice;",
+            "(Ljava/util/List;Ljava/lang/Object;Lio/quarkiverse/fluentjdbc/runtime/repository/QueryOperator;"
+                    + "Lio/quarkiverse/fluentjdbc/runtime/repository/Sort;Lio/quarkiverse/fluentjdbc/runtime/repository/Page;Ljava/lang/Class;)"
+                    + "Lio/quarkiverse/fluentjdbc/runtime/repository/Slice;",
+            "(Lio/quarkiverse/fluentjdbc/runtime/repository/DynamicQuery;Lio/quarkiverse/fluentjdbc/runtime/repository/Sort;"
+                    + "Lio/quarkiverse/fluentjdbc/runtime/repository/Page;Ljava/lang/Class;)Lio/quarkiverse/fluentjdbc/runtime/repository/Slice;");
     private static final String FOR_CLASS_DESCRIPTOR = "(Ljava/lang/Class;)Lorg/codejargon/fluentjdbc/api/query/Mapper;";
     private static final Set<String> FIND_DESCRIPTORS = Set.of(
             "(Ljava/lang/Object;Ljava/lang/Class;)Ljava/util/Optional;",
             "(Ljava/lang/Class;)Ljava/util/List;",
-            "(Lio/quarkiverse/fluentjdbc/runtime/Sort;Ljava/lang/Class;)Ljava/util/List;",
-            "(Lio/quarkiverse/fluentjdbc/runtime/Page;Ljava/lang/Class;)Lio/quarkiverse/fluentjdbc/runtime/Slice;",
-            "(Lio/quarkiverse/fluentjdbc/runtime/Sort;Lio/quarkiverse/fluentjdbc/runtime/Page;Ljava/lang/Class;)"
-                    + "Lio/quarkiverse/fluentjdbc/runtime/Slice;",
-            "(Lio/quarkiverse/fluentjdbc/runtime/Sort;ILjava/lang/Class;)Lio/quarkiverse/fluentjdbc/runtime/Slice;",
-            "(Lio/quarkiverse/fluentjdbc/runtime/Sort;Ljava/util/Map;ILjava/lang/Class;)"
-                    + "Lio/quarkiverse/fluentjdbc/runtime/Slice;");
+            "(Lio/quarkiverse/fluentjdbc/runtime/repository/Sort;Ljava/lang/Class;)Ljava/util/List;",
+            "(Lio/quarkiverse/fluentjdbc/runtime/repository/Page;Ljava/lang/Class;)Lio/quarkiverse/fluentjdbc/runtime/repository/Slice;",
+            "(Lio/quarkiverse/fluentjdbc/runtime/repository/Sort;Lio/quarkiverse/fluentjdbc/runtime/repository/Page;Ljava/lang/Class;)"
+                    + "Lio/quarkiverse/fluentjdbc/runtime/repository/Slice;",
+            "(Lio/quarkiverse/fluentjdbc/runtime/repository/Sort;ILjava/lang/Class;)Lio/quarkiverse/fluentjdbc/runtime/repository/Slice;",
+            "(Lio/quarkiverse/fluentjdbc/runtime/repository/Sort;Ljava/util/Map;ILjava/lang/Class;)"
+                    + "Lio/quarkiverse/fluentjdbc/runtime/repository/Slice;");
     private static final Set<String> FIND_NAMES = Set.of("findById", "findAll", "findAllKeyset", "findAllKeysetBefore");
     private static final DotName FLUENT_REPOSITORY = DotName.createSimple(FluentRepository.class);
 

@@ -20,8 +20,8 @@ import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
-import io.quarkiverse.fluentjdbc.runtime.DynamicQuery;
 import io.quarkiverse.fluentjdbc.runtime.FluentJdbcConfig;
+import io.quarkiverse.fluentjdbc.runtime.repository.DynamicQuery;
 import io.quarkus.test.QuarkusExtensionTest;
 
 public class FluentjdbcTest {

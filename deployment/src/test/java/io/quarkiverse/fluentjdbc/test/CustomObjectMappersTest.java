@@ -19,8 +19,8 @@ import org.jboss.shrinkwrap.api.spec.JavaArchive;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 
-import io.quarkiverse.fluentjdbc.runtime.FluentRepository;
-import io.quarkiverse.fluentjdbc.runtime.Sort;
+import io.quarkiverse.fluentjdbc.runtime.repository.FluentRepository;
+import io.quarkiverse.fluentjdbc.runtime.repository.Sort;
 import io.quarkus.test.QuarkusExtensionTest;
 
 class CustomObjectMappersTest {

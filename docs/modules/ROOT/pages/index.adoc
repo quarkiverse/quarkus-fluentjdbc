@@ -7,7 +7,7 @@ This extension integrates FluentJdbc with Quarkus by making use of Agroal as the
 Furthermore, it adds the following enhancements to it:
 
 - a reflection free `ObjectMappers` (`forClass`) which maps query results into Java Records and regular classes,
-- a `JsonObjectMapper` which can be used to map queries into the `JsonObject` for retrieving unstructured data.
+- repository projections (`findAll`, `findById`, `search`, ...) into a `Map` or `JsonObject` for retrieving unstructured data,
 - a `DynamicQuery` class for writing conditional queries.
 
 == Installation
@@ -317,9 +317,10 @@ For joins, write the SQL explicitly and select or alias each column to match the
 Pass `nextKey()` to `findAllKeyset` to go forward and `previousKey()` to `findAllKeysetBefore` to go back; items are
 always returned in the requested sort order.
 Keyset paging requires non-null sort columns that are unique together (add the id as last column).
-Offset paging uses SQL `LIMIT`/`OFFSET` for PostgreSQL, MySQL, MariaDB, SQLite and H2, or `OFFSET`/`FETCH` for
-Oracle 12+ and SQL Server 2012+. Other databases and older versions fall back to JDBC row limiting and Java-side
-skipping, with a warning. The dialect is determined from the default datasource's JDBC metadata on first use.
+Offset paging selects SQL `LIMIT`/`OFFSET` or `OFFSET`/`FETCH` from the default datasource's
+`quarkus.datasource.db-kind` configuration on first use. PostgreSQL, MySQL, MariaDB, SQLite and H2 use
+`LIMIT`/`OFFSET`; Oracle and SQL Server use `OFFSET`/`FETCH`. Other database kinds fall back to JDBC row limiting
+and Java-side skipping, with a warning.
 Large offsets can still require the database to read preceding rows; use keyset paging for large offsets.
 Use a unique sort order, such as `Sort.by("name", "id")`, to avoid unstable pages.
 The library does not cap page sizes:

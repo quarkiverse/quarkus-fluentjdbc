@@ -7,8 +7,8 @@ import org.jboss.jandex.ClassType;
 import org.jboss.jandex.DotName;
 import org.jboss.jandex.ParameterizedType;
 
-import io.quarkiverse.fluentjdbc.runtime.FluentRepository;
-import io.quarkiverse.fluentjdbc.runtime.RepositoryRecorder;
+import io.quarkiverse.fluentjdbc.runtime.repository.FluentRepository;
+import io.quarkiverse.fluentjdbc.runtime.repository.RepositoryRecorder;
 import io.quarkus.arc.ArcContainer;
 import io.quarkus.arc.deployment.UnremovableBeanBuildItem;
 import io.quarkus.core.Phase;

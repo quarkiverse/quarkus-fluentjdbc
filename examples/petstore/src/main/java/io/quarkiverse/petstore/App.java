@@ -1,10 +1,14 @@
 package io.quarkiverse.petstore;
 
+import io.quarkus.arc.Unremovable;
 import io.quarkus.logging.Log;
 import io.quarkus.runtime.StartupEvent;
 import jakarta.enterprise.event.Observes;
+import jakarta.enterprise.inject.Produces;
 import jakarta.inject.Inject;
+import jakarta.inject.Singleton;
 import org.codejargon.fluentjdbc.api.FluentJdbc;
+import org.codejargon.fluentjdbc.api.query.listen.AfterQueryListener;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 
@@ -24,6 +28,17 @@ public class App {
                     }
                     return null;
                 }));
+    }
+
+    @Produces
+    @Singleton
+    @Unremovable
+    static AfterQueryListener queryListener() {
+        return execution -> {
+            if (execution.success()) {
+                Log.debugf("\n[%s] - %d ms", execution.sql(), execution.executionTimeMs());
+            }
+        };
     }
 
     private String importScript() {

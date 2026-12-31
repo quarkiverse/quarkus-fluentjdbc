@@ -1,7 +1,7 @@
 package com.acme.fluentjdbc.controller;
 
 import com.acme.fluentjdbc.controller.dto.Fruit;
-import io.quarkiverse.fluentjdbc.runtime.FluentRepository;
+import io.quarkiverse.fluentjdbc.runtime.repository.FluentRepository;
 import jakarta.enterprise.context.ApplicationScoped;
 
 import java.util.List;

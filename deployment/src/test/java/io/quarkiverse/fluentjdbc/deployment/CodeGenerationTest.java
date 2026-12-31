@@ -18,11 +18,11 @@ import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.FieldVisitor;
 import org.objectweb.asm.Opcodes;
 
-import io.quarkiverse.fluentjdbc.runtime.DynamicQuery;
-import io.quarkiverse.fluentjdbc.runtime.FluentRepository;
-import io.quarkiverse.fluentjdbc.runtime.Page;
-import io.quarkiverse.fluentjdbc.runtime.QueryOperator;
-import io.quarkiverse.fluentjdbc.runtime.Sort;
+import io.quarkiverse.fluentjdbc.runtime.repository.DynamicQuery;
+import io.quarkiverse.fluentjdbc.runtime.repository.FluentRepository;
+import io.quarkiverse.fluentjdbc.runtime.repository.Page;
+import io.quarkiverse.fluentjdbc.runtime.repository.QueryOperator;
+import io.quarkiverse.fluentjdbc.runtime.repository.Sort;
 
 class CodeGenerationTest {
 

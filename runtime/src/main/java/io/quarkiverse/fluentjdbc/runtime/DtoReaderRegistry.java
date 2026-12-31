@@ -19,7 +19,7 @@ public final class DtoReaderRegistry {
      * @return the generated reader of the type, or {@code null} when the type was not seen at build time
      */
     @SuppressWarnings("unchecked")
-    static <T> GeneratedDtoReader<T> find(Class<T> type) {
+    public static <T> GeneratedDtoReader<T> find(Class<T> type) {
         var entry = READERS.get(type);
         return entry == null ? null : (GeneratedDtoReader<T>) entry.reader();
     }
@@ -28,11 +28,11 @@ public final class DtoReaderRegistry {
         return READERS.get(type);
     }
 
-    static void register(Class<?> type, GeneratedDtoReader<?> reader) {
+    public static void register(Class<?> type, GeneratedDtoReader<?> reader) {
         READERS.put(type, new Entry(reader, reader.fieldNames().clone()));
     }
 
-    static void unregister(Class<?> type, GeneratedDtoReader<?> reader) {
+    public static void unregister(Class<?> type, GeneratedDtoReader<?> reader) {
         READERS.computeIfPresent(type, (key, entry) -> entry.reader() == reader ? null : entry);
     }
 }
