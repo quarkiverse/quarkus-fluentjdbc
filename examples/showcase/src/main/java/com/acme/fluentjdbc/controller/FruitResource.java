@@ -23,6 +23,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotEmpty;
+import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.BeanParam;
 import jakarta.ws.rs.DELETE;
 import jakarta.ws.rs.DefaultValue;
@@ -72,11 +73,33 @@ public class FruitResource {
     }
 
     @POST
+    @Path("/error-handling")
+    public RestResponse<Void> saveWithErrorHandler(@Valid FruitPOST fruit, @Context UriInfo uriInfo) {
+        var id = UUID.randomUUID();
+        this.fruits.insertBuilder(id, fruit)
+                // or use the ExceptionMapper to handle all exceptions in one place
+                .errorHandler((err, sql) -> {
+                    switch (err.getErrorCode()) {
+                        case 23505 -> new BadRequestException("Duplicate fruit name: ".formatted(fruit.name()));
+                        default -> {
+                            Log.errorf(err, "Database error while executing SQL: %s", sql);
+                            throw new WebApplicationException("Database error", 500);
+                        }
+                    }
+                    throw err;
+                })
+                .run();
+
+        return RestResponse.created(uriInfo.getAbsolutePathBuilder().path(id.toString()).build());
+    }
+
+    @POST
     @Path("/batch")
     public RestResponse<Void> saveAll(@NotEmpty List<@Valid FruitPOST> batch) {
         // one JDBC batch per `quarkus.fluentjdbc.batch-size` rows (or `.batchSize(n)` per query), all in a single transaction
         var rows = batch.stream()
                 .<Map<String, ?>>map(f -> {
+                    // helper class to convert a DTO to a Map of named parameters (reflection-free)
                     var params = DtoParams.toMap(f);
                     params.put("id", UUID.randomUUID());
                     return params;
@@ -85,10 +108,7 @@ public class FruitResource {
 
         this.fruits.query()
                 .transaction()
-                .inNoResult(() -> this.fruits.query().batch(App.Queries.INSERT_FRUIT)
-                        .namedParams(rows)
-                        .run()
-                );
+                .inNoResult(() -> this.fruits.query().batch(App.Queries.INSERT_FRUIT).namedParams(rows).run());
 
         Log.infof("%d fruits inserted in batch", rows.size());
         return RestResponse.status(CREATED);
@@ -153,17 +173,6 @@ public class FruitResource {
         return this.fruits.findAll(Sort.by("name"), JsonObject.class);
     }
 
-    // a Map as search criteria (null values are skipped) combined with a JsonObject projection
-    @GET
-    @Path("/search/map")
-    public List<JsonObject> searchWithMap(@RestQuery Optional<String> type, @RestQuery Optional<BigDecimal> maxCalories) {
-        var criteria = new HashMap<String, Object>();
-        criteria.put("type", type.orElse(null));
-        criteria.put("maxCalories", maxCalories.orElse(null));
-
-        return this.fruits.search(List.of("lower(type) = lower(:type)", "calories <= :maxCalories"), criteria, Sort.by("name"), JsonObject.class);
-    }
-
     // a join gives a fruit for every farmer; the repository removes the duplicates
     @GET
     @Path("/with-farmers")
@@ -171,12 +180,31 @@ public class FruitResource {
         return this.fruits.findAllWithFarmers();
     }
 
+    // iterate without loading all rows into memory
+    @GET
+    @Path("/iterate")
+    public void iterate() {
+        this.fruits.iterate(fruit -> Log.infof("%s", fruit));
+    }
+
+    // a Map as search criteria (null values are skipped) combined with a JsonObject projection
+    @GET
+    @Path("/search/map")
+    public List<JsonObject> searchWithMap(@RestQuery String type, @RestQuery BigDecimal maxCalories) {
+        var criteria = new HashMap<String, Object>();
+        criteria.put("type", type);
+        criteria.put("maxCalories", maxCalories);
+
+        return this.fruits.search(List.of("lower(type) = lower(:type)", "calories <= :maxCalories"), criteria, Sort.by("name"), JsonObject.class);
+    }
+
+    // dynamic count query with a Map as search criteria (null values are skipped)
     @GET
     @Path("/count")
-    public long count(@RestQuery Optional<String> type, @RestQuery Optional<BigDecimal> maxCalories) {
+    public long count(@RestQuery String type, @RestQuery BigDecimal maxCalories) {
         var params = new HashMap<String, Object>();
-        params.put("type", type.orElse(null));
-        params.put("maxCalories", maxCalories.orElse(null));
+        params.put("type", type);
+        params.put("maxCalories", maxCalories);
 
         return this.fruits.countBy(List.of("lower(type) = lower(:type)", "calories <= :maxCalories"), params);
     }
@@ -195,17 +223,16 @@ public class FruitResource {
         if (before.isPresent()) {
             return this.fruits.findAllKeysetBefore(Sort.by("id"), Map.of("id", before.get()), size, FruitSummary.class);
         }
-        var cursor = after.<Map<String, Object>>map(id -> Map.of("id", id)).orElse(null);
-        return this.fruits.findAllKeyset(Sort.by("id"), cursor, size, FruitSummary.class);
+        return this.fruits.findAllKeyset(Sort.by("id"), Map.of("id", after.get()), size, FruitSummary.class);
     }
 
     // dynamic searching with more finegrained controls
     @GET
     @Path("/search/dynamic")
-    public List<Fruit> searchDynamic(@RestQuery Optional<BigDecimal> maxCalories, @RestQuery Optional<String> type) {
+    public List<Fruit> searchDynamic(@RestQuery BigDecimal maxCalories, @RestQuery String type) {
         var query = new DynamicQuery()
                 .selectClauses("calories <= ?", "type = ?")
-                .params(maxCalories.orElse(null), type.orElse(null))
+                .params(maxCalories, type)
                 .operator(QueryOperator.OR);
 
         return this.fruits.search(query, Sort.by("id"));
