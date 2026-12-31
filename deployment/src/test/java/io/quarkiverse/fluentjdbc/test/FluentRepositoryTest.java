@@ -26,11 +26,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 
-import io.quarkiverse.fluentjdbc.runtime.DynamicQuery;
-import io.quarkiverse.fluentjdbc.runtime.FluentRepository;
-import io.quarkiverse.fluentjdbc.runtime.Page;
-import io.quarkiverse.fluentjdbc.runtime.QueryOperator;
-import io.quarkiverse.fluentjdbc.runtime.Sort;
+import io.quarkiverse.fluentjdbc.runtime.repository.DynamicQuery;
+import io.quarkiverse.fluentjdbc.runtime.repository.FluentRepository;
+import io.quarkiverse.fluentjdbc.runtime.repository.Page;
+import io.quarkiverse.fluentjdbc.runtime.repository.QueryOperator;
+import io.quarkiverse.fluentjdbc.runtime.repository.Sort;
 import io.quarkus.arc.Unremovable;
 import io.quarkus.test.QuarkusExtensionTest;
 import io.vertx.core.json.JsonObject;
@@ -339,6 +339,21 @@ class FluentRepositoryTest {
         insertItems();
         assertThrows(IllegalStateException.class,
                 () -> repository.findAllKeyset(Sort.desc("groupName").thenAsc("id"), 1));
+    }
+
+    @Test
+    void sortAcceptsColumnNames() {
+        insertItems();
+        repository.update("group_name = ? where id = ?", "z", 5L);
+
+        assertEquals(List.of(5L, 3L, 4L, 1L, 2L), ids(repository.findAll(Sort.desc("group_name").thenAsc("id"))));
+        assertEquals(ids(repository.findAll(Sort.desc("groupName").thenAsc("id"))),
+                ids(repository.findAll(Sort.desc("group_name").thenAsc("id"))));
+
+        var first = repository.findAllKeyset(Sort.by("group_name").thenAsc("id"), 2);
+        assertEquals(List.of(1L, 2L), ids(first.items()));
+        var second = repository.findAllKeyset(Sort.by("group_name").thenAsc("id"), first.nextKey(), 2);
+        assertEquals(List.of(3L, 4L), ids(second.items()));
     }
 
     @Test

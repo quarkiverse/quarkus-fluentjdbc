@@ -1,7 +1,7 @@
 package io.quarkiverse.petstore.repository;
 
-import io.quarkiverse.fluentjdbc.runtime.DynamicQuery;
-import io.quarkiverse.fluentjdbc.runtime.FluentRepository;
+import io.quarkiverse.fluentjdbc.runtime.repository.DynamicQuery;
+import io.quarkiverse.fluentjdbc.runtime.repository.FluentRepository;
 import io.quarkiverse.petstore.repository.model.Pet;
 import io.quarkiverse.petstore.rest.dto.PetPUT;
 import io.quarkiverse.petstore.rest.dto.PetWithType;

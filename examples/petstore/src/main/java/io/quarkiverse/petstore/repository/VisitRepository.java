@@ -1,6 +1,6 @@
 package io.quarkiverse.petstore.repository;
 
-import io.quarkiverse.fluentjdbc.runtime.FluentRepository;
+import io.quarkiverse.fluentjdbc.runtime.repository.FluentRepository;
 import io.quarkiverse.petstore.repository.model.Visit;
 import io.quarkiverse.petstore.rest.dto.VisitPOST;
 import jakarta.enterprise.context.ApplicationScoped;

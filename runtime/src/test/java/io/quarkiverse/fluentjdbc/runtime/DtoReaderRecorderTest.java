@@ -10,6 +10,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.jupiter.api.Test;
 
+import io.quarkiverse.fluentjdbc.runtime.repository.DynamicQuery;
 import io.quarkus.core.StartContext;
 
 class DtoReaderRecorderTest {

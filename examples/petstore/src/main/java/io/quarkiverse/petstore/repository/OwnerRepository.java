@@ -1,6 +1,6 @@
 package io.quarkiverse.petstore.repository;
 
-import io.quarkiverse.fluentjdbc.runtime.FluentRepository;
+import io.quarkiverse.fluentjdbc.runtime.repository.FluentRepository;
 import io.quarkiverse.petstore.repository.model.Owner;
 import jakarta.enterprise.context.ApplicationScoped;
 import org.codejargon.fluentjdbc.api.mapper.Mappers;

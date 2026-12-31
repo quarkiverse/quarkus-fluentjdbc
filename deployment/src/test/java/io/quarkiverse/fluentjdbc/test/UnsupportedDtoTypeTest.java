@@ -7,7 +7,7 @@ import org.jboss.shrinkwrap.api.spec.JavaArchive;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 
-import io.quarkiverse.fluentjdbc.runtime.DynamicQuery;
+import io.quarkiverse.fluentjdbc.runtime.repository.DynamicQuery;
 import io.quarkus.test.QuarkusExtensionTest;
 
 class UnsupportedDtoTypeTest {

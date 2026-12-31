@@ -21,8 +21,8 @@ import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 import io.quarkiverse.fluentjdbc.runtime.DtoParams;
-import io.quarkiverse.fluentjdbc.runtime.DynamicQuery;
 import io.quarkiverse.fluentjdbc.runtime.GeneratedDtoReader;
+import io.quarkiverse.fluentjdbc.runtime.repository.DynamicQuery;
 import io.quarkus.test.QuarkusExtensionTest;
 import io.vertx.core.json.JsonObject;
 

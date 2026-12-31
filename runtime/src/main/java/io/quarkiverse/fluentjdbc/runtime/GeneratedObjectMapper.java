@@ -16,7 +16,7 @@ import org.codejargon.fluentjdbc.api.query.Mapper;
  * the names of the columns and the fields are both passed through the converter of the {@code ObjectMappers}.
  */
 @SuppressWarnings("rawtypes")
-final class GeneratedObjectMapper<T> implements Mapper<T> {
+public final class GeneratedObjectMapper<T> implements Mapper<T> {
 
     private static final int MAX_CONVERTED_NAMES = 256;
 
@@ -52,15 +52,15 @@ final class GeneratedObjectMapper<T> implements Mapper<T> {
         return this.generated.create(rs, columns, this.extractors);
     }
 
-    String[] fieldNames() {
+    public String[] fieldNames() {
         return this.generated.fieldNames();
     }
 
-    boolean matches(String field, String column) {
+    public boolean matches(String field, String column) {
         return Objects.equals(convert(field), convert(column));
     }
 
-    Object[] readFields(ResultSet rs, int[] columns) throws SQLException {
+    public Object[] readFields(ResultSet rs, int[] columns) throws SQLException {
         return this.generated.readFields(rs, columns, this.extractors);
     }
 

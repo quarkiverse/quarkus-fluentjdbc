@@ -55,7 +55,7 @@ public final class DtoParams {
     /**
      * Converts a value that was read by a generated reader: enums by name, an {@link Optional} by its content.
      */
-    static Object toParameter(Object value) {
+    public static Object toParameter(Object value) {
         if (value instanceof Optional<?> optional) {
             return toParameter(optional.orElse(null));
         }

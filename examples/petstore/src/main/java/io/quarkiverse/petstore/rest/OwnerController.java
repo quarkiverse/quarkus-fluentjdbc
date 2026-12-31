@@ -1,6 +1,6 @@
 package io.quarkiverse.petstore.rest;
 
-import io.quarkiverse.fluentjdbc.runtime.Sort;
+import io.quarkiverse.fluentjdbc.runtime.repository.Sort;
 import io.quarkiverse.petstore.repository.OwnerRepository;
 import io.quarkiverse.petstore.repository.model.Owner;
 import io.quarkiverse.petstore.rest.dto.OwnerPUT;

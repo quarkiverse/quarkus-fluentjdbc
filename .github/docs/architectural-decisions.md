@@ -87,8 +87,9 @@ How it works:
 Consequences:
 - Repository subclasses must extend `FluentRepository<Entity, Id>` directly, with concrete type arguments. The entity must be record or
   regular-class-readable and is also used to generate entity/object-mapping support at build time.
-- Sorting and keyset properties are request-safe because they must name entity fields. Keyset paging requires the selected sort columns
-  to uniquely identify a row.
+- Sorting and keyset names are request-safe because they must name an entity field or its generated snake-case column
+  (`lastName` or `last_name`); the name is looked up in the entity metadata and only the known column reaches the SQL. Keyset
+  cursors always use property names. Keyset paging requires the selected sort columns to uniquely identify a row.
 - The repository deliberately has no vendor-neutral upsert or `RETURNING` abstraction. It provides only database-independent SQL.
 
 ## ADR-04: Quarkus 4 services instead of recorders
@@ -119,3 +120,21 @@ The runtime helper classes retain their existing names, but no longer use record
   `updateDynamic(DynamicQuery.UpdateQuery)` reuse `DynamicQuery.UpdateQuery` for clause selection; a missing where updates every row.
 - `mapper(Class)` gives custom queries a generated mapper for another type; the class literal is found at build time like `forClass`.
 - `insertAll` is unchanged.
+
+## ADR-06: FluentRepository delegates to package-private helpers
+
+`FluentRepository` stays the only public API (the build-time call-site matchers depend on its names and descriptors), but no longer
+holds all logic itself:
+- `EntityMetadata` holds the entity's column/property mapping, the SQL-name validation and `Sort` to `order by` translation.
+- `KeysetPager` holds the keyset paging (`findAllKeyset*`), using the repository's query, mapper and metadata.
+- Helpers are package-private and created lazily by the repository; further extraction (projections, SQL building) follows the same pattern.
+
+## ADR-07: Repository code lives in `runtime.repository`
+
+All FluentRepository-related runtime code moved to `io.quarkiverse.fluentjdbc.runtime.repository`: `FluentRepository`,
+`EntityMetadata`, `KeysetPager`, `PagingDialect`, `QueryParamNamer`, `Page`, `Slice`, `Sort`, `QueryOperator`, `DynamicQuery`,
+`RepositoryRegistry` and `RepositoryRecorder`. Mappers, DTO readers, config and their recorders stay in `runtime`.
+- This is a breaking import change for users; no shims remain in the old package.
+- Members that cross the package boundary were widened to `public`: `GeneratedObjectMapper` (class, `fieldNames`, `matches`,
+  `readFields`), `DtoParams.toParameter` and `DtoReaderRegistry.find`.
+- Build-time call-site matchers match on the new owner and descriptors (`runtime/repository/...`).

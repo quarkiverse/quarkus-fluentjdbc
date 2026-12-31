@@ -1,6 +1,6 @@
 package io.quarkiverse.petstore.rest;
 
-import io.quarkiverse.fluentjdbc.runtime.Sort;
+import io.quarkiverse.fluentjdbc.runtime.repository.Sort;
 import io.quarkiverse.petstore.repository.VisitRepository;
 import io.quarkiverse.petstore.repository.model.Visit;
 import io.quarkiverse.petstore.rest.dto.VisitPOST;
