@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
@@ -79,7 +80,7 @@ public abstract class FluentRepository<T, ID> {
     /**
      * @return the mapper of a row of the entity, for custom queries
      */
-    protected final Mapper<T> mapper() {
+    public final Mapper<T> mapper() {
         var local = mapper;
         if (local == null) {
             local = objectMappers().forClass(metadata().entity);
@@ -92,7 +93,7 @@ public abstract class FluentRepository<T, ID> {
      * @return the mapper of a row of another type, such as a projection, for custom queries. The type needs a generated
      *         object mapper, which is created when the type is a class literal in the call: {@code mapper(Summary.class)}.
      */
-    protected final <R> Mapper<R> mapper(Class<R> type) {
+    public final <R> Mapper<R> mapper(Class<R> type) {
         return objectMappers().forClass(type);
     }
 
@@ -206,6 +207,14 @@ public abstract class FluentRepository<T, ID> {
         var ordered = sort.isSorted() ? sort : Sort.asc(metadata().idProperty);
         var projection = projection(type);
         return readPage(select(projection.columns(), ordered, page), projection.mapper(), page);
+    }
+
+    public void iterate(Consumer<T> consumer) {
+        iterate(mapper(), consumer);
+    }
+
+    public <R> void iterate(Mapper<R> mapper, Consumer<R> consumer) {
+        select(Sort.unsorted()).iterateResult(mapper, consumer);
     }
 
     // ----- searching
